@@ -253,6 +253,8 @@ export interface RodAnalysis {
   /** how the straight configuration's stability depends on P */
   straight: 'below' | 'above' | 'always' | 'never' | 'none';
   bifurcation: 'stable' | 'unstable' | null;
+  /** stability along the whole non-trivial branch (P_eq > 0), when it does not change */
+  branchStability: 'stable' | 'unstable' | 'mixed' | null;
   hasLoad: boolean;
   system: StabilitySystem;
 }
@@ -290,6 +292,20 @@ export function analyzeRod(items: RodItem[]): RodAnalysis {
     bifurcation = Math.abs(side) < 1e-12 ? null : side > 0 ? 'stable' : 'unstable';
   }
 
+  let branchStability: RodAnalysis['branchStability'] = null;
+  if (load) {
+    const seen = new Set<string>();
+    for (let i = 1; i < 2000; i++) {
+      const q = -Math.PI + (2 * Math.PI * i) / 2000;
+      if (trivial && Math.abs(q) < 1e-3) continue;
+      const lam = load(q);
+      if (!Number.isFinite(lam) || lam <= 1e-12) continue;
+      const d = numTrig(d2V, lam)(q);
+      if (Math.abs(d) > 1e-9) seen.add(d > 0 ? 'stable' : 'unstable');
+    }
+    branchStability = seen.size === 1 ? ([...seen][0] as 'stable' | 'unstable') : seen.size ? 'mixed' : null;
+  }
+
   const ref = pcNum ?? 1;
   const system: StabilitySystem = {
     id: 'rod', name: 'Rod', coord: 'θ', coordTex: '\\theta',
@@ -303,7 +319,7 @@ export function analyzeRod(items: RodItem[]): RodAnalysis {
     pathX: (q) => q, pathXTex: '\\theta', pathLabel: 'θ', loadName: 'P', plotRange: [-Math.PI, Math.PI],
     maxRatio: 3, yMin: pcNum ? 0 : -3,
   };
-  return { V, dV, d2V, path, trivial, d2V0, Pcr, straight, bifurcation, hasLoad, system };
+  return { V, dV, d2V, path, trivial, d2V0, Pcr, straight, bifurcation, branchStability, hasLoad, system };
 }
 
 /* ---------- step-by-step ---------- */
@@ -344,7 +360,8 @@ export function rodSteps(items: RodItem[], a: RodAnalysis): Step[] {
   const stBlocks: Block[] = [eq(`V''(\\theta) = ${trigTex(a.d2V)}`)];
   let stResult = '\\text{stable where } V\'\' > 0';
   if (a.trivial) {
-    stBlocks.push(txt('Straight rod:'), eq(`V''(0) = ${a.d2V0.toLatex()}`));
+    const d0 = a.d2V0.coeffOf('P', 0), dP = a.d2V0.coeffOf('P', 1).mul(Scalar.sym('P'));
+    stBlocks.push(txt('Straight rod:'), eq(`V''(0) = ${joinTerms([d0, dP].filter((x) => !x.isZero()).map((x) => (x.isSingleTerm() ? x.toLatex() : `\\left(${x.toLatex()}\\right)`)))}`));
     stResult = {
       below: `\\theta = 0 \\text{ stable for } P < ${a.Pcr?.toLatex()},\\ \\text{unstable for } P > ${a.Pcr?.toLatex()}`,
       above: `\\theta = 0 \\text{ unstable for } P < ${a.Pcr?.toLatex()},\\ \\text{stable for } P > ${a.Pcr?.toLatex()}`,
@@ -353,7 +370,14 @@ export function rodSteps(items: RodItem[], a: RodAnalysis): Step[] {
       none: '',
     }[a.straight];
   }
-  if (a.path.kind !== 'none') stBlocks.push(txt('On the other equilibria put $P = P_{eq}(\\theta)$ in $V\'\'$; the table and the diagram below give its sign for the chosen load.'));
+  if (a.path.kind !== 'none') {
+    stBlocks.push(txt('On the other equilibria put $P = P_{eq}(\\theta)$ in $V\'\'$:'));
+    stBlocks.push(eq(`V''(\\theta_{eq}) = \\left.\\Big(${trigTex(a.d2V)}\\Big)\\right|_{P = P_{eq}(\\theta_{eq})}`));
+    if (a.branchStability === 'stable' || a.branchStability === 'unstable') {
+      stBlocks.push(txt(`Its sign is the same along the whole branch with $P_{eq} > 0$ (checked numerically over $\\theta$): the non-trivial equilibria are always ${a.branchStability}.`));
+      stResult += `; \\quad \\pm\\theta_{eq} \\neq 0 \\text{ always ${a.branchStability}}`;
+    } else stBlocks.push(txt('Its sign changes along the branch: the table and the diagram below give it for the chosen load.'));
+  }
   steps.push({ title: 'Stability', blocks: stBlocks, result: stResult });
 
   if (a.trivial && a.Pcr) {
