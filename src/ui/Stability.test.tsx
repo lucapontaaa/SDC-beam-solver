@@ -80,4 +80,20 @@ describe('Stability section', () => {
       expect(screen.queryByLabelText('Initial angle in degrees')).toBeNull();
     }
   });
+
+  it('writes the solution with the symbol typed for the initial angle', () => {
+    openStability();
+    fireEvent.click(screen.getByRole('tab', { name: 'Spring on a guide' }));
+    fireEvent.input(screen.getByLabelText('Symbol of the initial angle'), { target: { value: 'x' } });
+    allSteps();
+    const tex = [...document.querySelectorAll('[data-latex]')].map((e) => e.getAttribute('data-latex')).join(' ');
+    expect(tex).toContain('\\cos{x}');
+    expect(tex).not.toContain('\\varphi_0');
+    expect(tex).toContain('F_{lim} = KL\\,\\big((\\cos{x})^{-2/3} - 1\\big)^{3/2}');
+    // equilibria at F = 0.5 F_lim, located with the symbols, no numbers
+    const where = [...document.querySelectorAll('.eq-table tbody tr td:first-child [data-latex]')].map((e) => e.getAttribute('data-latex'));
+    expect(where).toEqual(['-\\tfrac{\\pi}{2} < \\varphi_{1} < -{x}', '0 < \\varphi_{2} < \\varphi^*', '\\varphi^* < \\varphi_{3} < {x}']);
+    fireEvent.input(screen.getByLabelText('Symbol of the initial angle'), { target: { value: '20' } });
+    expect(screen.getByText(/is not a symbol/)).toBeTruthy();
+  });
 });
