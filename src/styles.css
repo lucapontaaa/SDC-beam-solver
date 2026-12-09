@@ -32,3 +32,6 @@ h2 { font-size: 15px; margin: 0 0 6px; } h3 { font-size: 15px; margin: 0 0 6px; 
 .stepper .eq { overflow-x: auto; margin-left: 32px; } .stepper p { margin: 4px 0 4px 32px; }
 .details { margin: 8px 0 0 32px; padding: 6px 10px; border-left: 3px solid var(--line); }
 .details p { margin: 4px 0; }
+.sections { margin: 6px 0 10px; gap: 6px; }
+button.tab { border-radius: 999px; } button.tab.on { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 600; }
+.sketch { width: 280px; max-width: 100%; height: auto; flex: none; }

@@ -118,3 +118,21 @@ _Avoid_: Hyperstatic unknown, incognita iperstatica
 **Step-by-step solution**:
 The on-demand trace of a method as it would be written in the exam.
 _Avoid_: Procedure, walkthrough
+
+## Stability
+
+**Stability system**:
+A one-degree-of-freedom rigid system with springs under a dead load, studied with the principle of minimum potential energy (Lecture 14): rod + rotational spring, rod + translational spring, two-rod arch + spring.
+_Avoid_: Mechanism, buckling problem
+
+**Total potential energy (V)**:
+V = V_el − W_ext as a function of the Lagrangian coordinate (θ or α); equilibria are its stationary points, stable where V″ > 0.
+_Avoid_: Energy functional
+
+**Critical load (P_cr)**:
+The load at which the straight configuration loses stability and non-trivial branches bifurcate from it.
+_Avoid_: Buckling load, Euler load
+
+**Limit load (P_lim)**:
+The maximum of the equilibrium path P_eq of the arch; under controlled load the system snaps through when P reaches it.
+_Avoid_: Peak load
