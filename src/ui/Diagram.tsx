@@ -45,7 +45,7 @@ export function Diagram({ name, f, points, names, labels, values = {} }: { name:
         {!isZero && labels.map((l, i) => <circle key={i} cx={X(l.s)} cy={Y(l.v)} r="3" fill={color} />)}
         {placed.map((p, i) => <text key={i} x={p.x} y={p.y} text-anchor={p.anchor} font-size={i < points.length ? 11 : 12} fill={i < points.length ? 'var(--mut)' : color}>{p.text}</text>)}
       </svg>
-      <div class="formula"><Tex display latex={f.pieces.length === 1 ? `${name}(s) = ${f.pieces[0].poly.toLatexFactored()}` : `${name}(s) = ${f.toLatex(true)}`} /></div>
+      <div class="formula"><Tex display fit latex={f.pieces.length === 1 ? `${name}(s) = ${f.pieces[0].poly.toLatexFactored()}` : `${name}(s) = ${f.toLatex(true)}`} /></div>
     </div>
   );
 }

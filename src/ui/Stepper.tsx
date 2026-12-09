@@ -6,7 +6,7 @@ import { RichText, Tex } from './Tex';
 function Blocks({ blocks }: { blocks: Block[] }) {
   return (
     <>
-      {blocks.map((b, j) => (b.kind === 'text' ? <p key={j}><RichText text={b.text} /></p> : <div key={j} class="eq"><Tex display latex={b.latex} /></div>))}
+      {blocks.map((b, j) => (b.kind === 'text' ? <p key={j}><RichText text={b.text} /></p> : <div key={j} class="eq"><Tex display fit latex={b.latex} /></div>))}
     </>
   );
 }
@@ -16,7 +16,7 @@ export function StepBody({ step, detailsOpen }: { step: Step; detailsOpen: boole
   return (
     <>
       <Blocks blocks={step.blocks} />
-      {step.result && <div class="result"><Tex latex={step.result} /></div>}
+      {step.result && <div class="result"><Tex fit latex={step.result} /></div>}
       {detailsOpen && step.details && <div class="details"><Blocks blocks={step.details} /></div>}
     </>
   );

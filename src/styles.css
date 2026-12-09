@@ -157,8 +157,35 @@ figcaption { font-family: var(--font-head); font-weight: 600; font-size: 17px; m
 @media (max-width: 560px) {
   .steps .eq, .stepper .eq, .steps p, .stepper p, .result, .details { margin-left: 0; }
   h1 { font-size: 26px; }
+  .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+  .segmented button { padding: 8px 6px; line-height: 1.2; text-align: center; min-height: 44px; }
+  .katex { font-size: 1em; }
+  .eq-table th, .eq-table td { padding-left: 6px; padding-right: 6px; }
 }
+.note.limit { overflow-x: auto; overflow-y: hidden; }
 
 .tex-display .katex-display { margin: 6px 0; }
 .katex { font-size: 1.08em; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Phone: builder tables become one card per element, labels beside the fields */
+@media (max-width: 560px) {
+  .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack-table, .stack-table tbody { display: block; width: 100%; }
+  .stack-table tr { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .stack-table td { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0; border: 0; grid-column: 1 / -1; }
+  .stack-table td:empty { display: none; }
+  .stack-table td[data-label]:not([data-label=''])::before { content: attr(data-label); min-width: 76px; color: var(--muted); font-size: 13px; }
+  .stack-table td:first-child { grid-column: 1; font-weight: 600; }
+  .stack-table td:last-child { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+  .stack-table tr.err-row td { grid-column: 1 / -1; grid-row: auto; }
+  .stack-table input, .stack-table select { min-height: 40px; }
+  /* 16px stops iPhone Safari from zooming in when a field gets focus */
+  input, select, textarea { font-size: 16px; }
+  .table-scroll:has(.stack-table) { overflow: visible; }
+  /* plots are drawn on a 520-wide sheet: keep their labels readable once scaled down */
+  .plot svg text { font-size: 19px; }
+  .diagram svg text { font-size: 16px; }
+  .diagram svg { overflow: visible; }
+  .beam-sketch svg text { font-size: 24px; }
+}

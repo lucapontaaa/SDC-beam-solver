@@ -59,7 +59,7 @@ export function Builder({ initial = EMPTY_FORM, onConfirm }: { initial?: Form; o
 
       <div class="card">
         <div class="table-scroll">
-        <table>
+        <table class="stack-table">
           <thead><tr><th>Element</th><th>s</th><th>Value</th><th>Direction / side</th><th></th></tr></thead>
           <tbody>
             {form.rows.map((r) => {
@@ -67,15 +67,15 @@ export function Builder({ initial = EMPTY_FORM, onConfirm }: { initial?: Form; o
               const isConstraint = r.kind === 'fixed' || r.kind === 'pin' || r.kind === 'roller';
               return (
                 <tr key={r.id} class={err.length ? 'bad' : ''}>
-                  <td>
+                  <td data-label="">
                     {KIND_LABEL[r.kind]}
                     {isConstraint && <input class="n" aria-label={`Name of row ${r.id}`} value={r.name} placeholder="auto" onInput={(e) => update(r.id, { name: e.currentTarget.value })} />}
                   </td>
-                  <td>
+                  <td data-label="s">
                     <input class="s" aria-label={`Position of row ${r.id}`} value={r.s} onInput={(e) => update(r.id, { s: e.currentTarget.value })} />
                     {r.s2 != null && <> → <input class="s" aria-label={`End of row ${r.id}`} value={r.s2} onInput={(e) => update(r.id, { s2: e.currentTarget.value })} /></>}
                   </td>
-                  <td>
+                  <td data-label="Value">
                     {r.value != null && (r.kind === 'force' || r.kind === 'couple' || r.kind === 'dforce' || r.kind === 'dcouple') && (
                       <input class="s" aria-label={`Value of row ${r.id}`} value={r.value} placeholder={SYMBOL_MENU[r.kind].map(([l]) => l).join(', ')}
                         title={`A multiple of ${SYMBOL_MENU[r.kind].map(([l]) => l).join(', ')}, e.g. ${SYMBOL_MENU[r.kind][0][0]}, 2${SYMBOL_MENU[r.kind][0][0]}, ${SYMBOL_MENU[r.kind][0][0]}/2`}
@@ -90,7 +90,7 @@ export function Builder({ initial = EMPTY_FORM, onConfirm }: { initial?: Form; o
                       </span>
                     )}
                   </td>
-                  <td>
+                  <td data-label="Direction">
                     {(r.kind === 'force' || r.kind === 'dforce') && (
                       <select aria-label={`Direction of row ${r.id}`} value={String(r.dir)} onChange={(e) => update(r.id, { dir: Number(e.currentTarget.value) })}>
                         {DIRECTIONS.map(([d, label]) => <option key={d} value={String(d)}>{label}</option>)}
@@ -106,7 +106,7 @@ export function Builder({ initial = EMPTY_FORM, onConfirm }: { initial?: Form; o
                     )}
                     {err.map((e, i) => <div key={i} class="msg err">{e.message}</div>)}
                   </td>
-                  <td><button class="icon" aria-label={`Remove row ${r.id}`} onClick={() => remove(r.id)}>✕</button></td>
+                  <td data-label=""><button class="icon" aria-label={`Remove row ${r.id}`} onClick={() => remove(r.id)}>✕</button></td>
                 </tr>
               );
             })}
