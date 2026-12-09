@@ -47,6 +47,12 @@ describe('rotational spring (lecture 14, exercise 1)', () => {
     expect(a.Pcr?.toLatex()).toBe('\\frac{k}{l}');
     expect(a.straight).toBe('below');
     expect(a.bifurcation).toBe('stable');
+    expect(a.branchStability).toBe('stable');
+  });
+  it('states the lecture conclusion in the stability step', () => {
+    const st = rodSteps(items, a).find((x) => x.title === 'Stability')!;
+    expect(st.blocks.some((b) => b.kind === 'eq' && b.latex === "V''(0) = k - Pl")).toBe(true);
+    expect(st.result).toBe('\\theta = 0 \\text{ stable for } P < \\frac{k}{l},\\ \\text{unstable for } P > \\frac{k}{l}; \\quad \\pm\\theta_{eq} \\neq 0 \\text{ always stable}');
   });
   it('finds the equilibria of the lecture', () => {
     expect(summary(equilibria(a.system, 0.5))).toEqual([[0, 'stable']]);
@@ -65,6 +71,7 @@ describe('translational spring at the top', () => {
     expect(a.path.kind === 'explicit' && trigTex(a.path.Peq)).toBe('kl\\,\\cos\\theta');
     expect(a.Pcr?.toLatex()).toBe('kl');
     expect(a.bifurcation).toBe('unstable');
+    expect(a.branchStability).toBe('unstable');
     expect(summary(equilibria(a.system, 0.5))).toEqual([[-1.0472, 'unstable'], [0, 'stable'], [1.0472, 'unstable']]);
     expect(summary(equilibria(a.system, 1.5)).filter(([q]) => Math.abs(q as number) < Math.PI / 2)).toEqual([[0, 'unstable']]);
   });
