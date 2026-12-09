@@ -6,6 +6,8 @@ import { App } from '../App';
 afterEach(() => { cleanup(); history.replaceState(null, '', '/'); });
 
 const rows = () => within(screen.getByRole('table', { name: 'Equilibria at this load' })).getAllByRole('row').slice(1).map((r) => r.lastElementChild!.textContent);
+const openStability = () => { history.replaceState(null, '', '/#stability'); render(<App />); };
+const allSteps = () => fireEvent.click(screen.getByRole('button', { name: 'Show all steps' }));
 
 describe('Stability section', () => {
   it('opens from the tab and keeps the beam builder when going back', () => {
@@ -18,18 +20,42 @@ describe('Stability section', () => {
     expect(screen.getByLabelText('Position of row 1')).toBeTruthy();
   });
 
-  it('lists the equilibria at the chosen load and their stability', () => {
-    history.replaceState(null, '', '/#stability');
-    render(<App />);
-    expect(rows()).toEqual(['stable', 'unstable', 'stable']); // default P = 1.5 P_cr
+  it('starts from exercise 1 and lists the equilibria at the chosen load', () => {
+    openStability();
+    expect(rows()).toEqual(['stable', 'unstable', 'stable']); // P = 1.5 P_cr
     fireEvent.input(screen.getByLabelText('Load ratio'), { target: { value: '0.5' } });
     expect(rows()).toEqual(['stable']);
   });
 
+  it('rebuilds the solution when the rod changes', () => {
+    openStability();
+    fireEvent.click(screen.getByRole('button', { name: 'Spring at mid-height' }));
+    allSteps();
+    expect(screen.getByText('Critical load').closest('.step')!.querySelector('.result [data-latex]')!.getAttribute('data-latex')).toMatch(/^P_\{cr\} = \\frac\{1\}\{4\}kl \\quad/);
+    fireEvent.input(screen.getByLabelText('Height of row 1'), { target: { value: 'l' } });
+    allSteps();
+    expect(screen.getByText('Critical load').closest('.step')!.querySelector('.result [data-latex]')!.getAttribute('data-latex')).toMatch(/^P_\{cr\} = kl \\quad/);
+  });
+
+  it('explains what is wrong with a row', () => {
+    openStability();
+    fireEvent.input(screen.getByLabelText('Value of row 2'), { target: { value: 'k' } });
+    expect(screen.getByText(/must be a positive multiple of P/)).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Fix the highlighted rows.');
+    expect(screen.queryByText('Explore a load')).toBeNull();
+  });
+
+  it('adds and removes elements', () => {
+    openStability();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove row 1' }));
+    expect(screen.getByText(/Add a spring/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '+ Spring' }));
+    expect(screen.getByText('Critical load found. The solution is below.')).toBeTruthy();
+  });
+
   it('shows the snap-through of the arch', () => {
-    history.replaceState(null, '', '/#stability');
-    render(<App />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Two-rod arch + spring' }));
+    openStability();
+    fireEvent.click(screen.getByRole('tab', { name: 'Two-rod arch' }));
     expect(rows()).toEqual(['stable', 'unstable', 'stable']);
     fireEvent.input(screen.getByLabelText('Load ratio'), { target: { value: '1.2' } });
     expect(rows()).toEqual(['stable']);

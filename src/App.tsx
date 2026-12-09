@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Analysis, Beam } from './beam';
 import { solveMethodA, solveMethodC, type MethodOutcome } from './methods';
 import { Builder, describeAnalysis } from './ui/Builder';
@@ -16,6 +16,11 @@ export function App() {
   const [form, setForm] = useState<Form | undefined>(undefined);
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
   const [section, setSection] = useState<Section>(sectionFromHash);
+  useEffect(() => {
+    const onHash = () => setSection(sectionFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const go = (next: Section) => {
     setSection(next);
     history.replaceState(null, '', next === 'stability' ? '#stability' : location.pathname + location.search);
@@ -34,19 +39,20 @@ export function App() {
 
   return (
     <main class="wrap">
-      <h1>{siteTitle}</h1>
-      <nav class="row sections" role="tablist" aria-label="Section">
-        <button role="tab" aria-selected={section === 'beam'} class={section === 'beam' ? 'tab on' : 'tab'} onClick={() => go('beam')}>Beams</button>
-        <button role="tab" aria-selected={section === 'stability'} class={section === 'stability' ? 'tab on' : 'tab'} onClick={() => go('stability')}>Stability</button>
-      </nav>
-      {section === 'stability' && (
-        <>
-          <p class="sub">Stability of rigid systems with springs: principle of minimum potential energy, critical load, bifurcation and snap-through.</p>
-          <StabilityPage />
-        </>
-      )}
+      <header class="masthead">
+        <div>
+          <h1>{siteTitle}</h1>
+          <p class="sub">{section === 'beam'
+            ? 'Straight beams for Scienza delle costruzioni: build the beam, confirm it, read the exam-style solution.'
+            : 'Stability of rigid systems with springs: minimum potential energy, critical load, bifurcation, snap-through.'}</p>
+        </div>
+        <nav class="sections" role="tablist" aria-label="Section">
+          <button role="tab" aria-selected={section === 'beam'} onClick={() => go('beam')}>Beams</button>
+          <button role="tab" aria-selected={section === 'stability'} onClick={() => go('stability')}>Stability</button>
+        </nav>
+      </header>
+      {section === 'stability' && <StabilityPage />}
       <div hidden={section !== 'beam'}>
-      <p class="sub">Straight-beam solver for Scienza delle costruzioni. Build the beam, then confirm it.</p>
       {!confirmed && <Builder initial={form} onConfirm={onConfirm} />}
       {confirmed && confirmed.outcome.ok && (
         <Results

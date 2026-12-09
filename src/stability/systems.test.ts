@@ -1,36 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import katex from 'katex';
-import { STEPS } from './steps';
-import { arch, archLimitAngle, archLimitLoad, equilibria, rotationalSpring, translationalSpring } from './systems';
+import { ARCH_STEPS } from './steps';
+import { arch, archLimitAngle, archLimitLoad, equilibria } from './systems';
 
 const summary = (eqs: ReturnType<typeof equilibria>) => eqs.map((e) => [Number(e.q.toFixed(4)), e.stability]);
 const deg = (d: number) => (d * Math.PI) / 180;
-
-describe('rod + rotational spring (lecture 14, exercise 1)', () => {
-  const sys = rotationalSpring();
-  it('below P_cr only the straight rod, stable', () => {
-    expect(summary(equilibria(sys, 0.5))).toEqual([[0, 'stable']]);
-  });
-  it('above P_cr the straight rod is unstable and ±θ_eq with θ/sinθ = Pl/k are stable', () => {
-    const eqs = equilibria(sys, 2);
-    expect(eqs.map((e) => e.stability)).toEqual(['stable', 'unstable', 'stable']);
-    expect(eqs[2].q / Math.sin(eqs[2].q)).toBeCloseTo(2, 9);
-    expect(eqs[0].q).toBeCloseTo(-eqs[2].q, 9);
-  });
-  it('θ_eq tends to π for large loads', () => {
-    expect(equilibria(sys, 200).at(-1)!.q).toBeGreaterThan(3.1);
-  });
-});
-
-describe('rod + translational spring', () => {
-  const sys = translationalSpring();
-  it('below P_cr: straight rod stable, ±arccos(P/kl) unstable', () => {
-    expect(summary(equilibria(sys, 0.5))).toEqual([[-1.0472, 'unstable'], [0, 'stable'], [1.0472, 'unstable']]);
-  });
-  it('above P_cr no stable equilibrium', () => {
-    expect(summary(equilibria(sys, 1.5))).toEqual([[0, 'unstable']]);
-  });
-});
 
 describe('two-rod arch (lecture 14, exercise 2)', () => {
   const p = { alpha0: deg(30), approx: false };
@@ -68,13 +42,12 @@ describe('two-rod arch (lecture 14, exercise 2)', () => {
 
 describe('symbolic steps', () => {
   it('every formula is valid LaTeX', () => {
-    for (const steps of Object.values(STEPS))
-      for (const s of steps) {
+    for (const s of ARCH_STEPS) {
         const texts = [
           ...[...s.blocks, ...(s.details ?? [])].flatMap((b) => (b.kind === 'eq' ? [b.latex] : b.text.split('$').filter((_, i) => i % 2))),
           ...(s.result ? [s.result] : []),
         ];
         for (const t of texts) expect(() => katex.renderToString(t, { throwOnError: true }), t).not.toThrow();
-      }
+    }
   });
 });

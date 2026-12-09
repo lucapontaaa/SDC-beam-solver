@@ -1,23 +1,17 @@
-// Stability page (Lecture 14): pick a 1-DoF system, follow the symbolic solution, then explore a load.
+// Stability page (Lecture 14): build a rigid rod with springs and loads, or study the two-rod arch;
+// follow the symbolic solution, then explore a load on the diagrams.
 import { useMemo, useState } from 'preact/hooks';
-import { STEPS } from '../stability/steps';
-import {
-  archLimitAngle, equilibria, makeSystem, type ArchParams, type Equilibrium, type StabilitySystem, type SystemId,
-} from '../stability/systems';
+import { ROD_EXAMPLES, analyzeRod, rodSteps, rowsToItems, type RodItem, type RodRow, type RodRowData } from '../stability/rod';
+import { ARCH_STEPS } from '../stability/steps';
+import { arch, archLimitAngle, equilibria, type ArchParams, type Equilibrium, type StabilitySystem } from '../stability/systems';
 import { Stepper } from './Stepper';
 import { Tex } from './Tex';
 
-const SYSTEMS: { id: SystemId; label: string }[] = [
-  { id: 'rotational', label: 'Rod + rotational spring' },
-  { id: 'translational', label: 'Rod + translational spring' },
-  { id: 'arch', label: 'Two-rod arch + spring' },
-];
-const MAX_RATIO: Record<SystemId, number> = { rotational: 3, translational: 2, arch: 1.6 };
-const STABLE = 'var(--ok)', UNSTABLE = 'var(--load)';
+const STABLE = 'var(--green)', UNSTABLE = 'var(--red)';
 const fmt = (x: number, d = 3) => (Math.abs(x) < 5e-12 ? '0' : x.toFixed(d));
 const toDeg = (r: number) => (r * 180) / Math.PI;
 
-// ---------- sketches ----------
+// ---------- drawing helpers ----------
 function zigzag(x1: number, y1: number, x2: number, y2: number, n = 6, amp = 6) {
   const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
   const pts = [`M${x1} ${y1}`, `L${x1 + ux * len * 0.2} ${y1 + uy * len * 0.2}`];
@@ -29,73 +23,125 @@ function zigzag(x1: number, y1: number, x2: number, y2: number, n = 6, amp = 6) 
   return pts.join(' ');
 }
 
-const Arrow = ({ x, y }: { x: number; y: number }) => (
-  <g stroke={UNSTABLE} fill={UNSTABLE}>
-    <line x1={x} y1={y - 38} x2={x} y2={y - 6} stroke-width="2" />
-    <path d={`M${x - 5} ${y - 10} L${x} ${y - 1} L${x + 5} ${y - 10} Z`} />
-    <text x={x + 7} y={y - 26} font-size="13" stroke="none">P</text>
-  </g>
-);
-
-function Sketch({ id, alpha0 }: { id: SystemId; alpha0: number }) {
-  const W = 280, H = 210;
-  if (id === 'arch') {
-    const ox = 40, ax = 240, y = 165, half = (ax - ox) / 2, a = Math.min(Math.max(alpha0, 0.15), 1.1);
-    const bx = ox + half, by = y - half * Math.tan(a);
-    return (
-      <svg viewBox={`0 0 ${W} ${H}`} class="sketch" aria-label="Two-rod arch sketch">
-        <path d={zigzag(ox, y, ax, y, 8, 5)} fill="none" stroke="var(--mut)" stroke-width="1.5" />
-        <line x1={ox} y1={y} x2={bx} y2={by} stroke="var(--fg)" stroke-width="4" />
-        <line x1={ax} y1={y} x2={bx} y2={by} stroke="var(--fg)" stroke-width="4" />
-        <circle cx={bx} cy={by} r="5" fill="var(--card)" stroke="var(--fg)" stroke-width="2" />
-        <path d={`M${ox} ${y} l-9 15 h18 Z`} fill="none" stroke="var(--fg)" />
-        <circle cx={ox} cy={y} r="4" fill="var(--card)" stroke="var(--fg)" stroke-width="2" />
-        <path d={`M${ax} ${y} l-9 13 h18 Z`} fill="none" stroke="var(--fg)" />
-        <circle cx={ax - 5} cy={y + 17} r="3" fill="none" stroke="var(--fg)" /><circle cx={ax + 5} cy={y + 17} r="3" fill="none" stroke="var(--fg)" />
-        <path d={`M${ox + 34} ${y} A34 34 0 0 0 ${ox + 34 * Math.cos(a)} ${y - 34 * Math.sin(a)}`} fill="none" stroke="var(--acc)" />
-        <text x={ox + 38} y={y - 8} font-size="12" fill="var(--acc)">α₀</text>
-        <Arrow x={bx} y={by - 6} />
-        <text x={ox - 14} y={y + 4} font-size="12" fill="var(--mut)">O</text>
-        <text x={ax + 10} y={y + 4} font-size="12" fill="var(--mut)">A</text>
-        <text x={bx + 10} y={by + 4} font-size="12" fill="var(--mut)">B</text>
-        <text x={(ox + bx) / 2 - 14} y={(y + by) / 2 - 4} font-size="12" fill="var(--acc)">l</text>
-        <text x={(ax + bx) / 2 + 8} y={(y + by) / 2 - 4} font-size="12" fill="var(--acc)">l</text>
-        <text x={bx - 4} y={y + 20} font-size="12" fill="var(--mut)">k</text>
-      </svg>
-    );
-  }
-  const bx = 110, by = 180, L = 130, t = 0.42, tx = bx + L * Math.sin(t), ty = by - L * Math.cos(t);
+/** Arrow of length 36 pointing at (x, y) along (dx, dy), label at its tail. */
+function Arrow({ x, y, dx, dy, label }: { x: number; y: number; dx: number; dy: number; label: string }) {
+  const tx = x - dx * 36, ty = y - dy * 36, px = -dy, py = dx;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} class="sketch" aria-label={id === 'rotational' ? 'Rod with rotational spring sketch' : 'Rod with translational spring sketch'}>
-      <line x1={bx} y1={by} x2={bx} y2={by - L - 10} stroke="var(--mut)" stroke-dasharray="4 4" />
-      <line x1={bx} y1={by} x2={tx} y2={ty} stroke="var(--fg)" stroke-width="4" />
-      <path d={`M${bx} ${by - 60} A60 60 0 0 1 ${bx + 60 * Math.sin(t)} ${by - 60 * Math.cos(t)}`} fill="none" stroke="var(--acc)" />
-      <text x={bx + 10} y={by - 66} font-size="12" fill="var(--acc)">θ</text>
-      <text x={(bx + tx) / 2 + 8} y={(by + ty) / 2 + 14} font-size="12" fill="var(--acc)">l</text>
-      <path d={`M${bx} ${by} l-10 16 h20 Z`} fill="none" stroke="var(--fg)" />
-      <circle cx={bx} cy={by} r="4" fill="var(--card)" stroke="var(--fg)" stroke-width="2" />
-      {id === 'rotational' ? (
-        <>
-          <path d={`M${bx + 4} ${by} a8 8 0 1 1 -8 -8 a13 13 0 1 1 -6 22`} fill="none" stroke="var(--mut)" stroke-width="1.5" />
-          <text x={bx - 38} y={by + 4} font-size="12" fill="var(--mut)">k</text>
-        </>
-      ) : (
-        <>
-          <path d={zigzag(tx, ty, 250, ty, 6, 5)} fill="none" stroke="var(--mut)" stroke-width="1.5" />
-          <line x1={250} y1={ty - 16} x2={250} y2={ty + 16} stroke="var(--fg)" stroke-width="2" />
-          {[0, 1, 2, 3].map((i) => <line key={i} x1={250} y1={ty - 12 + i * 8} x2={258} y2={ty - 18 + i * 8} stroke="var(--fg)" />)}
-          <text x={(tx + 250) / 2 - 4} y={ty - 12} font-size="12" fill="var(--mut)">k</text>
-          <text x={150} y={by + 14} font-size="11" fill="var(--mut)">spring stays horizontal</text>
-        </>
-      )}
-      <circle cx={tx} cy={ty} r="3" fill="var(--fg)" />
-      <Arrow x={tx} y={ty - 4} />
+    <g stroke={UNSTABLE} fill={UNSTABLE}>
+      <line x1={tx} y1={ty} x2={x - dx * 4} y2={y - dy * 4} stroke-width="2" />
+      <path d={`M${x} ${y} L${x - dx * 10 + px * 5} ${y - dy * 10 + py * 5} L${x - dx * 10 - px * 5} ${y - dy * 10 - py * 5} Z`} stroke="none" />
+      <text x={dx ? tx - dx * 5 : tx + 8} y={dy ? ty - dy * 6 : ty - 8} font-size="13" stroke="none" text-anchor={dx > 0 ? 'end' : 'start'} dominant-baseline="middle">{label}</text>
+    </g>
+  );
+}
+
+function Wall({ x1, y1, x2, y2, side }: { x1: number; y1: number; x2: number; y2: number; side: 1 | -1 }) {
+  const vertical = x1 === x2;
+  return (
+    <g stroke="var(--ink)">
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke-width="2" />
+      {[0, 1, 2, 3].map((i) => {
+        const t = 0.15 + i * 0.25, x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t;
+        return vertical ? <line key={i} x1={x} y1={y} x2={x + 7 * side} y2={y - 7} /> : <line key={i} x1={x} y1={y} x2={x + 7} y2={y - 7 * side} />;
+      })}
+    </g>
+  );
+}
+
+/** "\frac{1}{2}P" → "1/2 P" style text for SVG labels. */
+const plain = (latex: string) => latex
+  .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2 ').replace(/\^\{2\}/g, '²').replace(/\^\{(\d+)\}/g, '^$1')
+  .replace(/[{}\\]/g, '').replace(/^-/, '−').replace(/\s+$/, '').replace(/ ([a-zA-Z])/g, '$1');
+
+function RodSketch({ items }: { items: RodItem[] }) {
+  const W = 340, H = 280, bx = 120, by = 236, Lp = 180, t = 0.32;
+  const pt = (a: number) => ({ x: bx + a * Lp * Math.sin(t), y: by - a * Lp * Math.cos(t) });
+  const tip = pt(1);
+  const frac = (s: { evaluate: () => number }) => s.evaluate();
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} class="sketch" role="img" aria-label="Sketch of the rod">
+      <line x1={bx} y1={by} x2={bx} y2={by - Lp - 16} stroke="var(--muted)" stroke-dasharray="4 4" />
+      <path d={`M${bx} ${by - 70} A70 70 0 0 1 ${bx + 70 * Math.sin(t)} ${by - 70 * Math.cos(t)}`} fill="none" stroke="var(--blue)" />
+      <text x={bx + 12} y={by - 82} font-size="13" fill="var(--blue)" text-anchor="middle">θ</text>
+      <line x1={bx} y1={by} x2={tip.x} y2={tip.y} stroke="var(--ink)" stroke-width="5" stroke-linecap="round" />
+      <text x={(bx + tip.x) / 2 - 18} y={(by + tip.y) / 2 + 4} font-size="13" fill="var(--blue)">l</text>
+      {items.map((it, i) => {
+        if (it.kind === 'rot')
+          return (
+            <g key={i}>
+              <path d={`M${bx + 4} ${by} a9 9 0 1 1 -9 -9 a15 15 0 1 1 -7 25`} fill="none" stroke="var(--muted)" stroke-width="1.6" />
+              <text x={bx - 30} y={by + 4} font-size="12" fill="var(--muted)" text-anchor="end">{plain(it.k.toLatex())}</text>
+            </g>
+          );
+        if (it.kind === 'spring') {
+          const p = pt(frac(it.at));
+          if (it.dir === 'h')
+            return (
+              <g key={i}>
+                <path d={zigzag(p.x, p.y, 316, p.y, 6, 5)} fill="none" stroke="var(--muted)" stroke-width="1.6" />
+                <Wall x1={316} y1={p.y - 16} x2={316} y2={p.y + 16} side={1} />
+                <text x={(p.x + 316) / 2} y={p.y - 12} font-size="12" fill="var(--muted)" text-anchor="middle">{plain(it.k.toLatex())}</text>
+              </g>
+            );
+          return (
+            <g key={i}>
+              <path d={zigzag(p.x, p.y, p.x, 22, 6, 5)} fill="none" stroke="var(--muted)" stroke-width="1.6" />
+              <Wall x1={p.x - 18} y1={22} x2={p.x + 18} y2={22} side={-1} />
+              <text x={p.x + 12} y={(p.y + 22) / 2} font-size="12" fill="var(--muted)">{plain(it.k.toLatex())}</text>
+            </g>
+          );
+        }
+        if (it.kind === 'force') {
+          const p = pt(frac(it.at));
+          const d = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[it.dir];
+          return <Arrow key={i} x={p.x} y={p.y} dx={d[0]} dy={d[1]} label={plain(it.P.toLatex())} />;
+        }
+        const p = pt(0.74), ccw = it.C.evaluate() > 0;
+        return (
+          <g key={i} stroke={UNSTABLE} fill="none">
+            <path d={`M${p.x + 20} ${p.y + 8} A22 22 0 1 ${ccw ? 0 : 1} ${p.x - 20} ${p.y + 8}`} stroke-width="1.8" />
+            <path d={ccw ? `M${p.x - 20} ${p.y + 8} l-5 -8 l9 1 Z` : `M${p.x + 20} ${p.y + 8} l5 -8 l-9 1 Z`} fill={UNSTABLE} stroke="none" />
+            <text x={p.x + 26} y={p.y - 14} font-size="13" fill={UNSTABLE} stroke="none">{plain(it.C.toLatex())}</text>
+          </g>
+        );
+      })}
+      <path d={`M${bx} ${by} l-11 18 h22 Z`} fill="var(--sheet)" stroke="var(--ink)" />
+      <line x1={bx - 18} y1={by + 18} x2={bx + 18} y2={by + 18} stroke="var(--ink)" stroke-width="2" />
+      <circle cx={bx} cy={by} r="4.5" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2" />
     </svg>
   );
 }
 
-// ---------- plots ----------
-const PW = 520, PH = 260, PX0 = 46, PX1 = PW - 14, PY0 = 14, PY1 = PH - 30;
+function ArchSketch({ alpha0 }: { alpha0: number }) {
+  const W = 340, H = 220, ox = 50, ax = 290, y = 170, half = (ax - ox) / 2, a = Math.min(Math.max(alpha0, 0.15), 1.0);
+  const bx = ox + half, by = y - half * Math.tan(a);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} class="sketch" role="img" aria-label="Sketch of the two-rod arch">
+      <path d={zigzag(ox, y, ax, y, 8, 5)} fill="none" stroke="var(--muted)" stroke-width="1.6" />
+      <line x1={ox} y1={y} x2={bx} y2={by} stroke="var(--ink)" stroke-width="5" stroke-linecap="round" />
+      <line x1={ax} y1={y} x2={bx} y2={by} stroke="var(--ink)" stroke-width="5" stroke-linecap="round" />
+      <circle cx={bx} cy={by} r="5" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2" />
+      <path d={`M${ox} ${y} l-10 17 h20 Z`} fill="var(--sheet)" stroke="var(--ink)" />
+      <line x1={ox - 17} y1={y + 17} x2={ox + 17} y2={y + 17} stroke="var(--ink)" stroke-width="2" />
+      <circle cx={ox} cy={y} r="4.5" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2" />
+      <path d={`M${ax} ${y} l-10 14 h20 Z`} fill="var(--sheet)" stroke="var(--ink)" />
+      <circle cx={ax - 5} cy={y + 18} r="3.5" fill="none" stroke="var(--ink)" /><circle cx={ax + 5} cy={y + 18} r="3.5" fill="none" stroke="var(--ink)" />
+      <line x1={ax - 17} y1={y + 23} x2={ax + 17} y2={y + 23} stroke="var(--ink)" stroke-width="2" />
+      <path d={`M${ox + 40} ${y} A40 40 0 0 0 ${ox + 40 * Math.cos(a)} ${y - 40 * Math.sin(a)}`} fill="none" stroke="var(--blue)" />
+      <text x={ox + 45} y={y - 9} font-size="13" fill="var(--blue)">α₀</text>
+      <Arrow x={bx} y={by - 7} dx={0} dy={1} label="P" />
+      <text x={ox - 22} y={y + 5} font-size="13" fill="var(--muted)">O</text>
+      <text x={ax + 12} y={y + 5} font-size="13" fill="var(--muted)">A</text>
+      <text x={bx + 12} y={by + 6} font-size="13" fill="var(--muted)">B</text>
+      <text x={(ox + bx) / 2 - 16} y={(y + by) / 2 - 2} font-size="13" fill="var(--blue)">l</text>
+      <text x={(ax + bx) / 2 + 9} y={(y + by) / 2 - 2} font-size="13" fill="var(--blue)">l</text>
+      <text x={bx} y={y + 22} font-size="12" fill="var(--muted)" text-anchor="middle">k</text>
+    </svg>
+  );
+}
+
+// ---------- diagrams ----------
+const PW = 520, PH = 280, PX0 = 52, PX1 = PW - 16, PY0 = 16, PY1 = PH - 34;
 
 function polylines(pts: { x: number; y: number; ok: boolean }[], inRange: (p: { x: number; y: number }) => boolean) {
   const out: { d: string; ok: boolean }[] = [];
@@ -111,19 +157,28 @@ function polylines(pts: { x: number; y: number; ok: boolean }[], inRange: (p: { 
   return out;
 }
 
+const refLabel = (sys: StabilitySystem) => (sys.refKind === 'critical' ? 'P_cr' : sys.refKind === 'limit' ? 'P_lim' : '');
+const angleTicks = (a: number, b: number) =>
+  ([[-Math.PI, '−π'], [-Math.PI / 2, '−π/2'], [0, '0'], [Math.PI / 2, 'π/2'], [Math.PI, 'π']] as [number, string][]).filter(([v]) => v >= a - 1e-9 && v <= b + 1e-9);
+
+function Dot({ cx, cy, e }: { cx: number; cy: number; e: Equilibrium }) {
+  const ok = e.stability === 'stable';
+  return <circle cx={cx} cy={cy} r="5.5" fill={ok ? STABLE : 'var(--sheet)'} stroke={ok ? STABLE : UNSTABLE} stroke-width="2.2" />;
+}
+
 function PathPlot({ sys, ratio, eqs }: { sys: StabilitySystem; ratio: number; eqs: Equilibrium[] }) {
   const [qa, qb] = sys.plotRange;
   const xs = [sys.pathX(qa), sys.pathX(qb)];
   const xmin = Math.min(...xs), xmax = Math.max(...xs);
-  const ymax = MAX_RATIO[sys.id] + 0.2, ymin = sys.id === 'arch' ? -ymax : 0;
+  const ymax = sys.maxRatio + 0.2, ymin = sys.yMin;
   const X = (x: number) => PX0 + ((x - xmin) / (xmax - xmin)) * (PX1 - PX0);
   const Y = (y: number) => PY1 - ((y - ymin) / (ymax - ymin)) * (PY1 - PY0);
   const inRange = (p: { x: number; y: number }) => p.y >= PY0 - 1 && p.y <= PY1 + 1;
   const curves: { d: string; ok: boolean }[] = [];
   for (const br of sys.branches) {
     const pts = [];
-    for (let i = 0; i <= 800; i++) {
-      const q = qa + ((qb - qa) * i) / 800, L = br.load(q);
+    for (let i = 0; i <= 900; i++) {
+      const q = qa + ((qb - qa) * i) / 900, L = br.load(q);
       pts.push({ x: X(sys.pathX(q)), y: Y(L / sys.ref), ok: sys.d2V(q, L) > 0 });
     }
     curves.push(...polylines(pts, inRange));
@@ -136,30 +191,27 @@ function PathPlot({ sys, ratio, eqs }: { sys: StabilitySystem; ratio: number; eq
     }
     curves.push(...polylines(pts, inRange));
   }
-  const ticksX = sys.id === 'arch'
-    ? [xmin, 0, xmax].map((v) => ({ v, t: fmt(v, 2) }))
-    : sys.id === 'rotational'
-      ? [[-Math.PI, '−π'], [-Math.PI / 2, '−π/2'], [0, '0'], [Math.PI / 2, 'π/2'], [Math.PI, 'π']].map(([v, t]) => ({ v: v as number, t: t as string }))
-      : [[-Math.PI / 2, '−π/2'], [-Math.PI / 4, '−π/4'], [0, '0'], [Math.PI / 4, 'π/4'], [Math.PI / 2, 'π/2']].map(([v, t]) => ({ v: v as number, t: t as string }));
-  const refName = sys.refKind === 'critical' ? 'P_cr' : 'P_lim';
+  const ticksX = sys.id === 'arch' ? [xmin, 0, xmax].map((v) => [v, fmt(v, 2)] as [number, string]) : angleTicks(xmin, xmax);
+  const ref = refLabel(sys);
   return (
-    <div class="card" data-plot="path">
-      <h2>{sys.trivial ? 'Bifurcation diagram' : 'Equilibrium path'}</h2>
-      <svg viewBox={`0 0 ${PW} ${PH}`} style={{ width: '100%', height: 'auto', display: 'block' }} aria-label="Equilibrium path diagram">
-        <line x1={PX0} y1={Y(0)} x2={PX1} y2={Y(0)} stroke="var(--mut)" />
-        <line x1={X(0)} y1={PY0} x2={X(0)} y2={PY1} stroke="var(--line)" />
-        <line x1={PX0} y1={Y(1)} x2={PX1} y2={Y(1)} stroke="var(--line)" stroke-dasharray="2 4" />
-        <text x={PX0 - 4} y={Y(1) + 4} font-size="11" fill="var(--mut)" text-anchor="end">{refName}</text>
-        <text x={PX0 - 4} y={Y(0) + 4} font-size="11" fill="var(--mut)" text-anchor="end">0</text>
-        {ticksX.map(({ v, t }, i) => <text key={i} x={X(v)} y={PH - 14} font-size="11" fill="var(--mut)" text-anchor="middle">{t}</text>)}
-        <text x={PX1} y={PH - 2} font-size="11" fill="var(--mut)" text-anchor="end">{sys.id === 'arch' ? 'δ / l (downward displacement of B)' : 'θ'}</text>
-        <text x={PX0 + 4} y={PY0 + 2} font-size="11" fill="var(--mut)">P / {refName}</text>
-        {curves.map((c, i) => <path key={i} d={c.d} fill="none" stroke={c.ok ? STABLE : UNSTABLE} stroke-width="2.4" stroke-dasharray={c.ok ? undefined : '6 4'} />)}
-        <line x1={PX0} y1={Y(ratio)} x2={PX1} y2={Y(ratio)} stroke="var(--acc)" stroke-dasharray="3 3" />
-        {eqs.filter((e) => e.q >= Math.min(qa, qb) && e.q <= Math.max(qa, qb)).map((e, i) => <circle key={i} cx={X(sys.pathX(e.q))} cy={Y(ratio)} r="5" fill={e.stability === 'stable' ? STABLE : 'var(--card)'} stroke={e.stability === 'stable' ? STABLE : UNSTABLE} stroke-width="2" />)}
+    <figure class="panel plot" data-plot="path">
+      <figcaption>{sys.trivial ? 'Bifurcation diagram' : 'Equilibrium path'}</figcaption>
+      <svg viewBox={`0 0 ${PW} ${PH}`} class="paper" role="img" aria-label="Equilibrium path diagram">
+        {ymin < 0 && <line x1={PX0} y1={Y(0)} x2={PX1} y2={Y(0)} stroke="var(--muted)" />}
+        <line x1={PX0} y1={PY1} x2={PX1} y2={PY1} stroke="var(--muted)" />
+        <line x1={X(0)} y1={PY0} x2={X(0)} y2={PY1} stroke="var(--grid-strong)" />
+        {ref && <line x1={PX0} y1={Y(1)} x2={PX1} y2={Y(1)} stroke="var(--muted)" stroke-dasharray="2 4" />}
+        {ref && <text x={PX0 - 6} y={Y(1) + 4} font-size="12" fill="var(--muted)" text-anchor="end">{ref}</text>}
+        <text x={PX0 - 6} y={Y(0) + 4} font-size="12" fill="var(--muted)" text-anchor="end">0</text>
+        {ticksX.map(([v, t], i) => <text key={i} x={X(v)} y={PH - 16} font-size="12" fill="var(--muted)" text-anchor="middle">{t}</text>)}
+        <text x={PX1} y={PH - 2} font-size="12" fill="var(--muted)" text-anchor="end">{sys.id === 'arch' ? 'δ / l, downward displacement of B' : 'θ'}</text>
+        <text x={PX0 + 6} y={PY0 + 4} font-size="12" fill="var(--muted)">{ref ? `P / ${ref}` : 'P, with k = l = 1'}</text>
+        {curves.map((c, i) => <path key={i} d={c.d} fill="none" stroke={c.ok ? STABLE : UNSTABLE} stroke-width="2.6" stroke-dasharray={c.ok ? undefined : '7 5'} stroke-linecap="round" />)}
+        <line x1={PX0} y1={Y(ratio)} x2={PX1} y2={Y(ratio)} stroke="var(--blue)" stroke-width="1.4" />
+        {eqs.filter((e) => e.q >= Math.min(qa, qb) && e.q <= Math.max(qa, qb)).map((e, i) => <Dot key={i} cx={X(sys.pathX(e.q))} cy={Y(ratio)} e={e} />)}
       </svg>
-      <p class="hint">Solid green: stable. Dashed red: unstable. Blue line: the chosen load; dots: its equilibria.</p>
-    </div>
+      <p class="note legend"><span class="key stable" />stable <span class="key unstable" />unstable <span class="key load" />chosen load</p>
+    </figure>
   );
 }
 
@@ -172,100 +224,201 @@ function EnergyPlot({ sys, lambda, eqs }: { sys: StabilitySystem; lambda: number
   const Y = (v: number) => PY1 - ((v - vmin + pad) / (vmax - vmin + 2 * pad)) * (PY1 - PY0);
   const d = samples.map((s, i) => `${i ? 'L' : 'M'}${X(s.q)} ${Y(s.v)}`).join(' ');
   return (
-    <div class="card" data-plot="energy">
-      <h2>Total potential energy at this load</h2>
-      <svg viewBox={`0 0 ${PW} ${PH}`} style={{ width: '100%', height: 'auto', display: 'block' }} aria-label="Potential energy diagram">
-        <line x1={X(0)} y1={PY0} x2={X(0)} y2={PY1} stroke="var(--line)" />
-        <path d={d} fill="none" stroke="var(--acc)" stroke-width="2.2" />
-        {eqs.filter((e) => e.q >= qa && e.q <= qb).map((e, i) => (
-          <circle key={i} cx={X(e.q)} cy={Y(sys.V(e.q, lambda))} r="5" fill={e.stability === 'stable' ? STABLE : 'var(--card)'} stroke={e.stability === 'stable' ? STABLE : UNSTABLE} stroke-width="2" />
-        ))}
-        <text x={PX0 - 4} y={PY0 + 10} font-size="11" fill="var(--mut)" text-anchor="end">V</text>
-        <text x={PX1} y={PH - 8} font-size="11" fill="var(--mut)" text-anchor="end">{sys.coord}</text>
-        <text x={X(0)} y={PH - 8} font-size="11" fill="var(--mut)" text-anchor="middle">0</text>
+    <figure class="panel plot" data-plot="energy">
+      <figcaption>Potential energy V({sys.coord}) at the chosen load</figcaption>
+      <svg viewBox={`0 0 ${PW} ${PH}`} class="paper" role="img" aria-label="Potential energy diagram">
+        <line x1={X(0)} y1={PY0} x2={X(0)} y2={PY1} stroke="var(--grid-strong)" />
+        <line x1={PX0} y1={PY1} x2={PX1} y2={PY1} stroke="var(--muted)" />
+        <path d={d} fill="none" stroke="var(--blue)" stroke-width="2.4" />
+        {eqs.filter((e) => e.q >= qa && e.q <= qb).map((e, i) => <Dot key={i} cx={X(e.q)} cy={Y(sys.V(e.q, lambda))} e={e} />)}
+        <text x={PX0 - 6} y={PY0 + 10} font-size="12" fill="var(--muted)" text-anchor="end">V</text>
+        {(sys.id === 'arch' ? [] : angleTicks(qa, qb)).map(([v, t], i) => <text key={i} x={X(v)} y={PH - 16} font-size="12" fill="var(--muted)" text-anchor="middle">{t}</text>)}
+        <text x={PX1} y={PH - 2} font-size="12" fill="var(--muted)" text-anchor="end">{sys.coord}</text>
       </svg>
-      <p class="hint">Minima of V are stable equilibria, maxima unstable.</p>
-    </div>
+      <p class="note">Minima of V are stable equilibria, maxima unstable.</p>
+    </figure>
   );
 }
 
-// ---------- page ----------
-export function StabilityPage() {
-  const [id, setId] = useState<SystemId>('rotational');
-  const [alpha0Deg, setAlpha0Deg] = useState('30');
-  const [approx, setApprox] = useState(false);
-  const [ratio, setRatio] = useState(1.5);
-
-  const a0 = Number(alpha0Deg);
-  const a0ok = Number.isFinite(a0) && a0 >= 1 && a0 <= 80;
-  const params: ArchParams = { alpha0: ((a0ok ? a0 : 30) * Math.PI) / 180, approx };
-  const sys = useMemo(() => makeSystem(id, params), [id, params.alpha0, approx]);
-  const lambda = ratio * sys.ref;
+function Explore({ sys, archParams, initialRatio }: { sys: StabilitySystem; archParams?: ArchParams; initialRatio: number }) {
+  const [ratio, setRatio] = useState(initialRatio);
+  const r = Math.min(ratio, sys.maxRatio);
+  const lambda = r * sys.ref;
   const eqs = useMemo(() => equilibria(sys, lambda), [sys, lambda]);
-  const refName = sys.refKind === 'critical' ? 'P_{cr}' : 'P_{lim}';
-  const pick = (next: SystemId) => { setId(next); setRatio(next === 'arch' ? 0.5 : 1.5); };
+  const ref = refLabel(sys);
+  const refTex = sys.refKind === 'critical' ? 'P_{cr}' : 'P_{lim}';
+  return (
+    <section class="explore" aria-labelledby="explore-title">
+      <h2 id="explore-title">Explore a load</h2>
+      <div class="panel">
+        <div class="slider">
+          <label for="load-ratio">{ref ? `P / ${ref}` : 'P (k = l = 1)'}</label>
+          <input id="load-ratio" type="range" min="0" max={sys.maxRatio} step="0.01" value={r} aria-label="Load ratio" onInput={(e) => setRatio(Number(e.currentTarget.value))} />
+          <output data-testid="load-value"><Tex latex={ref ? `P = ${r.toFixed(2)}\\,${refTex}` : `P = ${r.toFixed(2)}`} /></output>
+        </div>
+        {archParams && <p class="note"><Tex latex={`P_{lim} = ${fmt(sys.ref, 4)}\\,kl,\\qquad \\alpha^* = ${fmt(toDeg(archLimitAngle(archParams)), 2)}^\\circ`} /></p>}
+        <div class="table-scroll">
+          <table class="eq-table" aria-label="Equilibria at this load">
+            <thead><tr><th scope="col">Equilibrium {sys.coord}</th><th scope="col">In degrees</th><th scope="col">V″ / <Tex latex={sys.energyUnitTex} /></th><th scope="col">Stability</th></tr></thead>
+            <tbody>
+              {eqs.map((e, i) => (
+                <tr key={i}>
+                  <td>{fmt(e.q, 4)} rad</td>
+                  <td>{fmt(toDeg(e.q), 2)}°</td>
+                  <td>{fmt(e.d2V, 4)}</td>
+                  <td class={`stab ${e.stability}`}>{e.stability === 'critical' ? 'critical (V″ = 0)' : e.stability}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="plots">
+        <PathPlot sys={sys} ratio={r} eqs={eqs} />
+        <EnergyPlot sys={sys} lambda={lambda} eqs={eqs} />
+      </div>
+    </section>
+  );
+}
+
+// ---------- rod builder ----------
+const ROW_LABEL: Record<RodRow['kind'], string> = { rot: 'Rotational spring', spring: 'Spring', force: 'Force', couple: 'Couple' };
+const withIds = (rows: RodRowData[]): RodRow[] => rows.map((r, i) => ({ ...r, id: i + 1 }) as RodRow);
+
+function RodBuilder() {
+  const [rows, setRows] = useState<RodRow[]>(() => withIds(ROD_EXAMPLES[0].rows));
+  const parsed = useMemo(() => rowsToItems(rows), [rows]);
+  const ok = parsed.errors.length === 0;
+  const analysis = useMemo(() => (ok && parsed.items.length ? analyzeRod(parsed.items) : null), [parsed, ok]);
+  const hasSpring = parsed.items.some((i) => i.kind === 'rot' || i.kind === 'spring');
+  const ready = !!analysis && hasSpring && analysis.hasLoad;
+  const steps = useMemo(() => (ready ? rodSteps(parsed.items, analysis!) : []), [ready, parsed, analysis]);
+  const key = JSON.stringify(rows.map(({ id: _id, ...r }) => r));
+
+  const update = (id: number, patch: Partial<RodRow>) => setRows((rs) => rs.map((r) => (r.id === id ? ({ ...r, ...patch } as RodRow) : r)));
+  const remove = (id: number) => setRows((rs) => rs.filter((r) => r.id !== id));
+  const add = (kind: RodRow['kind']) => setRows((rs) => {
+    const id = Math.max(0, ...rs.map((r) => r.id)) + 1;
+    const row: RodRow = kind === 'rot' ? { id, kind, value: 'k' }
+      : kind === 'spring' ? { id, kind, at: 'l', value: 'k', dir: 'h' }
+        : kind === 'force' ? { id, kind, at: 'l', value: 'P', dir: 'down' }
+          : { id, kind, value: 'Pl' };
+    return [...rs, row];
+  });
+
+  let status: { ok: boolean; text: string };
+  if (!ok) status = { ok: false, text: 'Fix the highlighted rows.' };
+  else if (!hasSpring) status = { ok: false, text: 'Add a spring: without one the rod has no elastic energy.' };
+  else if (!analysis?.hasLoad) status = { ok: false, text: 'Add a force or a couple proportional to P.' };
+  else if (analysis.Pcr) status = { ok: true, text: 'Critical load found. The solution is below.' };
+  else status = { ok: true, text: analysis.trivial ? 'No critical load for P > 0. The solution is below.' : 'The straight rod is not an equilibrium (imperfect system). The solution is below.' };
 
   return (
     <>
-      <div class="card">
-        <div class="row" role="tablist" aria-label="System">
-          {SYSTEMS.map((s) => (
-            <button key={s.id} role="tab" aria-selected={s.id === id} class={s.id === id ? 'tab on' : 'tab'} onClick={() => pick(s.id)}>{s.label}</button>
-          ))}
+      <div class="builder">
+        <div class="panel paper-panel">
+          {ok ? <RodSketch items={parsed.items} /> : <p class="note">Fix the highlighted rows to see the sketch.</p>}
         </div>
-        <div class="row" style={{ marginTop: '10px', alignItems: 'flex-start' }}>
-          <Sketch id={id} alpha0={params.alpha0} />
-          <div style={{ flex: 1, minWidth: '240px' }}>
-            {id === 'rotational' && <p>Rigid rod of length <i>l</i>, pinned at the base with a rotational spring <i>k</i>; dead load <i>P</i> at the top. Lecture 14, exercise 1.</p>}
-            {id === 'translational' && <p>Rigid rod of length <i>l</i>, pinned at the base; horizontal spring <i>k</i> at the top whose end slides on a guide, so it stays horizontal; dead load <i>P</i> at the top.</p>}
-            {id === 'arch' && (
-              <>
-                <p>Rigid rods <i>OB</i>, <i>AB</i> of length <i>l</i>, pin at <i>O</i>, roller at <i>A</i>, spring <i>k</i> between <i>O</i> and <i>A</i> unloaded at the initial angle α₀; load <i>P</i> at <i>B</i>. Lecture 14, exercise 2.</p>
-                <div class="row">
-                  <label>α₀ in degrees (for the diagrams) <input class="c" aria-label="Initial angle in degrees" value={alpha0Deg} onInput={(e) => setAlpha0Deg((e.target as HTMLInputElement).value)} /></label>
-                  <label><input type="checkbox" checked={approx} onChange={(e) => setApprox((e.target as HTMLInputElement).checked)} /> approximate energy (small α₀)</label>
-                </div>
-                {!a0ok && <p class="msg err">α₀ must be a number of degrees between 1 and 80; the diagrams use 30°.</p>}
-              </>
-            )}
-            <p class="hint">The solution is symbolic in k, l, P{id === 'arch' ? ', α₀' : ''}. The diagrams below are drawn in units of <Tex latex={sys.loadUnitTex} /> and do not depend on the values of k and l.</p>
+        <div class="panel">
+          <div class="examples">
+            <span class="note">Start from</span>
+            {ROD_EXAMPLES.map((ex) => <button key={ex.name} class="ghost" onClick={() => setRows(withIds(ex.rows))}>{ex.name}</button>)}
           </div>
+          <div class="table-scroll">
+            <table class="elements">
+              <thead><tr><th scope="col">Element</th><th scope="col">Height s</th><th scope="col">Value</th><th scope="col">Direction</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
+              {rows.map((r) => {
+                const errs = parsed.errors.filter((e) => e.rowId === r.id);
+                return (
+                  <tbody key={r.id} class={errs.length ? 'bad' : ''}>
+                    <tr>
+                      <td>{ROW_LABEL[r.kind]}</td>
+                      <td>{r.kind === 'spring' || r.kind === 'force'
+                        ? <input class="short" aria-label={`Height of row ${r.id}`} value={r.at} onInput={(e) => update(r.id, { at: e.currentTarget.value })} />
+                        : <span class="note">{r.kind === 'rot' ? 'base' : 'anywhere'}</span>}</td>
+                      <td><input class="short" aria-label={`Value of row ${r.id}`} value={r.value} onInput={(e) => update(r.id, { value: e.currentTarget.value })} /></td>
+                      <td>
+                        {r.kind === 'spring' && (
+                          <select aria-label={`Direction of row ${r.id}`} value={r.dir} onChange={(e) => update(r.id, { dir: e.currentTarget.value as 'h' | 'v' })}>
+                            <option value="h">horizontal</option><option value="v">vertical</option>
+                          </select>
+                        )}
+                        {r.kind === 'force' && (
+                          <select aria-label={`Direction of row ${r.id}`} value={r.dir} onChange={(e) => update(r.id, { dir: e.currentTarget.value as 'down' })}>
+                            <option value="down">↓ down</option><option value="up">↑ up</option><option value="right">→ right</option><option value="left">← left</option>
+                          </select>
+                        )}
+                        {r.kind === 'couple' && <span class="note">counter-clockwise positive</span>}
+                        {r.kind === 'rot' && <span class="note">—</span>}
+                      </td>
+                      <td><button class="icon" aria-label={`Remove row ${r.id}`} onClick={() => remove(r.id)}>✕</button></td>
+                    </tr>
+                    {errs.length > 0 && <tr class="err-row"><td colSpan={5}>{errs.map((e, i) => <p key={i} class="msg err">{e.message}</p>)}</td></tr>}
+                  </tbody>
+                );
+              })}
+            </table>
+          </div>
+          <div class="add">
+            {(Object.keys(ROW_LABEL) as RodRow['kind'][]).map((k) => <button key={k} class="ghost" onClick={() => add(k)}>+ {ROW_LABEL[k]}</button>)}
+          </div>
+          <p class="note">Heights are multiples of l from the base: <code>l</code>, <code>l/2</code>. Stiffnesses in k: <code>k</code>, <code>2k</code>. Forces in P: <code>P</code>, <code>P/2</code>. Couples in Pl.</p>
+          <p role="status" class={`msg ${status.ok ? 'ok' : 'err'}`}>{status.text}</p>
         </div>
       </div>
+      {ready && (
+        <>
+          <section aria-labelledby="solution-title">
+            <h2 id="solution-title">Solution</h2>
+            <Stepper key={key} steps={steps} />
+          </section>
+          <Explore key={key} sys={analysis!.system} initialRatio={analysis!.Pcr ? 1.5 : 1} />
+        </>
+      )}
+    </>
+  );
+}
 
-      <Stepper key={id} steps={STEPS[id]} />
-
-      <div class="card">
-        <h2>Explore a load</h2>
-        <div class="row">
-          <label for="load-ratio">P / {sys.refKind === 'critical' ? 'P_cr' : 'P_lim'}</label>
-          <input id="load-ratio" type="range" min="0" max={MAX_RATIO[id]} step="0.01" value={ratio} aria-label="Load ratio" onInput={(e) => setRatio(Number((e.target as HTMLInputElement).value))} style={{ flex: 1, minWidth: '160px' }} />
-          <span data-testid="load-value"><Tex latex={`P = ${ratio.toFixed(2)}\\,${refName} = ${fmt(lambda)}\\,${sys.loadUnitTex}`} /></span>
+// ---------- arch ----------
+function ArchPanel() {
+  const [alpha0Deg, setAlpha0Deg] = useState('30');
+  const [approx, setApprox] = useState(false);
+  const a0 = Number(alpha0Deg.replace(',', '.'));
+  const a0ok = Number.isFinite(a0) && a0 >= 1 && a0 <= 80;
+  const params: ArchParams = { alpha0: ((a0ok ? a0 : 30) * Math.PI) / 180, approx };
+  const sys = useMemo(() => arch(params), [params.alpha0, approx]);
+  return (
+    <>
+      <div class="builder">
+        <div class="panel paper-panel"><ArchSketch alpha0={params.alpha0} /></div>
+        <div class="panel">
+          <p>Rigid rods <i>OB</i> and <i>AB</i> of length <i>l</i>, pin at <i>O</i>, roller at <i>A</i>. The spring <i>k</i> between <i>O</i> and <i>A</i> is unloaded at the initial angle α₀. Load <i>P</i> at <i>B</i>. Lecture 14, exercise 2.</p>
+          <div class="fields">
+            <label>Initial angle α₀ in degrees <input class="short" aria-label="Initial angle in degrees" value={alpha0Deg} onInput={(e) => setAlpha0Deg(e.currentTarget.value)} /></label>
+            <label class="check"><input type="checkbox" checked={approx} onChange={(e) => setApprox(e.currentTarget.checked)} /> Approximate energy for small α₀</label>
+          </div>
+          {!a0ok && <p class="msg err">Enter α₀ between 1 and 80 degrees. The diagrams use 30° meanwhile.</p>}
+          <p class="note">The solution stays symbolic in k, l, P, α₀. The value of α₀ only sets the diagrams.</p>
         </div>
-        {sys.refKind === 'limit' && (
-          <p class="hint"><Tex latex={`P_{lim} = ${fmt(sys.ref, 4)}\\,kl,\\quad \\alpha^* = ${fmt(toDeg(archLimitAngle(params)), 2)}^\\circ`} /></p>
-        )}
-        <table aria-label="Equilibria at this load">
-          <thead><tr><th>Equilibrium {sys.coord}</th><th>in degrees</th><th>V″ / <Tex latex={sys.energyUnitTex} /></th><th>Stability</th></tr></thead>
-          <tbody>
-            {eqs.map((e, i) => (
-              <tr key={i}>
-                <td>{fmt(e.q, 4)} rad</td>
-                <td>{fmt(toDeg(e.q), 2)}°</td>
-                <td>{fmt(e.d2V, 4)}</td>
-                <td style={{ color: e.stability === 'stable' ? STABLE : e.stability === 'unstable' ? UNSTABLE : 'var(--mut)', fontWeight: 600 }}>
-                  {e.stability === 'critical' ? 'critical (V″ = 0)' : e.stability}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
+      <section aria-labelledby="solution-title">
+        <h2 id="solution-title">Solution</h2>
+        <Stepper steps={ARCH_STEPS} />
+      </section>
+      <Explore key={`${params.alpha0}-${approx}`} sys={sys} archParams={params} initialRatio={0.5} />
+    </>
+  );
+}
 
-      <div class="grid2">
-        <PathPlot sys={sys} ratio={ratio} eqs={eqs} />
-        <EnergyPlot sys={sys} lambda={lambda} eqs={eqs} />
+export function StabilityPage() {
+  const [mode, setMode] = useState<'rod' | 'arch'>('rod');
+  return (
+    <>
+      <div class="segmented" role="tablist" aria-label="System">
+        <button role="tab" aria-selected={mode === 'rod'} onClick={() => setMode('rod')}>Build a rod</button>
+        <button role="tab" aria-selected={mode === 'arch'} onClick={() => setMode('arch')}>Two-rod arch</button>
       </div>
+      {mode === 'rod' ? <RodBuilder /> : <ArchPanel />}
     </>
   );
 }
