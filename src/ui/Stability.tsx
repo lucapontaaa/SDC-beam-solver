@@ -5,6 +5,7 @@ import { ROD_EXAMPLES, analyzeRod, rodSteps, rowsToItems, type RodItem, type Rod
 import { ARCH_STEPS, SLIDER_STEPS } from '../stability/steps';
 import { arch, archLimitAngle, equilibria, slider, sliderLimitAngle, type ArchParams, type Equilibrium, type StabilitySystem } from '../stability/systems';
 import type { Step } from '../methods/types';
+import { parseAngleSymbol, renameAngle, type AngleSymbol } from '../stability/angleSymbol';
 import { Stepper } from './Stepper';
 import { Tex } from './Tex';
 
@@ -113,7 +114,7 @@ function RodSketch({ items }: { items: RodItem[] }) {
   );
 }
 
-function ArchSketch({ alpha0 }: { alpha0: number }) {
+function ArchSketch({ alpha0, label = 'α₀' }: { alpha0: number; label?: string }) {
   const W = 340, H = 220, ox = 50, ax = 290, y = 170, half = (ax - ox) / 2, a = Math.min(Math.max(alpha0, 0.15), 1.0);
   const bx = ox + half, by = y - half * Math.tan(a);
   return (
@@ -129,7 +130,7 @@ function ArchSketch({ alpha0 }: { alpha0: number }) {
       <circle cx={ax - 5} cy={y + 18} r="3.5" fill="none" stroke="var(--ink)" /><circle cx={ax + 5} cy={y + 18} r="3.5" fill="none" stroke="var(--ink)" />
       <line x1={ax - 17} y1={y + 23} x2={ax + 17} y2={y + 23} stroke="var(--ink)" stroke-width="2" />
       <path d={`M${ox + 40} ${y} A40 40 0 0 0 ${ox + 40 * Math.cos(a)} ${y - 40 * Math.sin(a)}`} fill="none" stroke="var(--blue)" />
-      <text x={ox + 45} y={y - 9} font-size="13" fill="var(--blue)">α₀</text>
+      <text x={ox + 45} y={y - 9} font-size="13" fill="var(--blue)">{label}</text>
       <Arrow x={bx} y={by - 7} dx={0} dy={1} label="P" />
       <text x={ox - 22} y={y + 5} font-size="13" fill="var(--muted)">O</text>
       <text x={ax + 12} y={y + 5} font-size="13" fill="var(--muted)">A</text>
@@ -162,12 +163,27 @@ const refLabel = (sys: StabilitySystem) => (sys.refKind === 'critical' ? `${sys.
 const angleTicks = (a: number, b: number) =>
   ([[-Math.PI, '−π'], [-Math.PI / 2, '−π/2'], [0, '0'], [Math.PI / 2, 'π/2'], [Math.PI, 'π']] as [number, string][]).filter(([v]) => v >= a - 1e-9 && v <= b + 1e-9);
 
+/** Symbolic landmarks on the coordinate axis: the table and the ticks refer to them, never to numbers. */
+interface Mark { q: number; tex: string; plain: string }
+const ROD_MARKS: Mark[] = [
+  { q: -Math.PI, tex: '-\\pi', plain: '−π' }, { q: -Math.PI / 2, tex: '-\\tfrac{\\pi}{2}', plain: '−π/2' }, { q: 0, tex: '0', plain: '0' },
+  { q: Math.PI / 2, tex: '\\tfrac{\\pi}{2}', plain: 'π/2' }, { q: Math.PI, tex: '\\pi', plain: 'π' },
+];
+/** Where an equilibrium sits, written with the landmarks: "φ = −x" or "0 < φ₂ < φ*". */
+function whereTex(q: number, i: number, coordTex: string, marks: Mark[]) {
+  const on = marks.find((m) => Math.abs(m.q - q) < 1e-6);
+  if (on) return `${coordTex} = ${on.tex}`;
+  const lo = [...marks].reverse().find((m) => m.q < q), hi = marks.find((m) => m.q > q);
+  const c = `${coordTex}_{${i}}`;
+  return [lo && `${lo.tex} < `, c, hi && ` < ${hi.tex}`].filter(Boolean).join('');
+}
+
 function Dot({ cx, cy, e }: { cx: number; cy: number; e: Equilibrium }) {
   const ok = e.stability === 'stable';
   return <circle cx={cx} cy={cy} r="5.5" fill={ok ? STABLE : 'var(--sheet)'} stroke={ok ? STABLE : UNSTABLE} stroke-width="2.2" />;
 }
 
-function PathPlot({ sys, ratio, eqs }: { sys: StabilitySystem; ratio: number; eqs: Equilibrium[] }) {
+function PathPlot({ sys, ratio, eqs, marks }: { sys: StabilitySystem; ratio: number; eqs: Equilibrium[]; marks?: Mark[] }) {
   const [qa, qb] = sys.plotRange;
   const xs = [sys.pathX(qa), sys.pathX(qb)];
   const xmin = Math.min(...xs), xmax = Math.max(...xs);
@@ -192,7 +208,9 @@ function PathPlot({ sys, ratio, eqs }: { sys: StabilitySystem; ratio: number; eq
     }
     curves.push(...polylines(pts, inRange));
   }
-  const ticksX = sys.id !== 'rod' ? [xmin, 0, xmax].map((v) => [v, fmt(v, 2)] as [number, string]) : angleTicks(xmin, xmax);
+  const ticksX: [number, string][] = marks
+    ? marks.filter((m) => !m.plain.includes('*') && !m.plain.includes('π')).filter((m) => m.q >= Math.min(qa, qb) && m.q <= Math.max(qa, qb)).map((m) => [sys.pathX(m.q), `${sys.coord} = ${m.plain}`])
+    : angleTicks(xmin, xmax);
   const ref = refLabel(sys);
   return (
     <figure class="panel plot" data-plot="path">
@@ -216,7 +234,7 @@ function PathPlot({ sys, ratio, eqs }: { sys: StabilitySystem; ratio: number; eq
   );
 }
 
-function EnergyPlot({ sys, lambda, eqs }: { sys: StabilitySystem; lambda: number; eqs: Equilibrium[] }) {
+function EnergyPlot({ sys, lambda, eqs, marks }: { sys: StabilitySystem; lambda: number; eqs: Equilibrium[]; marks?: Mark[] }) {
   const [qa, qb] = sys.plotRange;
   const samples = Array.from({ length: 401 }, (_, i) => { const q = qa + ((qb - qa) * i) / 400; return { q, v: sys.V(q, lambda) }; });
   const vmin = Math.min(...samples.map((s) => s.v)), vmax = Math.max(...samples.map((s) => s.v));
@@ -233,7 +251,7 @@ function EnergyPlot({ sys, lambda, eqs }: { sys: StabilitySystem; lambda: number
         <path d={d} fill="none" stroke="var(--blue)" stroke-width="2.4" />
         {eqs.filter((e) => e.q >= qa && e.q <= qb).map((e, i) => <Dot key={i} cx={X(e.q)} cy={Y(sys.V(e.q, lambda))} e={e} />)}
         <text x={PX0 - 6} y={PY0 + 10} font-size="12" fill="var(--muted)" text-anchor="end">V</text>
-        {(sys.id !== 'rod' ? [] : angleTicks(qa, qb)).map(([v, t], i) => <text key={i} x={X(v)} y={PH - 16} font-size="12" fill="var(--muted)" text-anchor="middle">{t}</text>)}
+        {(marks ? marks.filter((m) => m.q >= qa && m.q <= qb).map((m) => [m.q, m.plain] as [number, string]) : angleTicks(qa, qb)).map(([v, t], i) => <text key={i} x={X(v)} y={PH - 16} font-size="12" fill="var(--muted)" text-anchor="middle">{t}</text>)}
         <text x={PX1} y={PH - 2} font-size="12" fill="var(--muted)" text-anchor="end">{sys.coord}</text>
       </svg>
       <p class="note">Minima of V are stable equilibria, maxima unstable.</p>
@@ -241,7 +259,7 @@ function EnergyPlot({ sys, lambda, eqs }: { sys: StabilitySystem; lambda: number
   );
 }
 
-function Explore({ sys, limitTex, initialRatio }: { sys: StabilitySystem; limitTex?: string; initialRatio: number }) {
+function Explore({ sys, limitTex, initialRatio, marks }: { sys: StabilitySystem; limitTex?: string; initialRatio: number; marks?: Mark[] }) {
   const [ratio, setRatio] = useState(initialRatio);
   const r = Math.min(ratio, sys.maxRatio);
   const lambda = r * sys.ref;
@@ -260,13 +278,12 @@ function Explore({ sys, limitTex, initialRatio }: { sys: StabilitySystem; limitT
         {limitTex && <p class="note"><Tex latex={limitTex} /></p>}
         <div class="table-scroll">
           <table class="eq-table" aria-label="Equilibria at this load">
-            <thead><tr><th scope="col">Equilibrium {sys.coord}</th><th scope="col">In degrees</th><th scope="col">V″ / <Tex latex={sys.energyUnitTex} /></th><th scope="col">Stability</th></tr></thead>
+            <thead><tr><th scope="col">Equilibrium</th><th scope="col">V″</th><th scope="col">Stability</th></tr></thead>
             <tbody>
               {eqs.map((e, i) => (
                 <tr key={i}>
-                  <td>{fmt(e.q, 4)} rad</td>
-                  <td>{fmt(toDeg(e.q), 2)}°</td>
-                  <td>{fmt(e.d2V, 4)}</td>
+                  <td><Tex latex={whereTex(e.q, i + 1, sys.coordTex, marks ?? ROD_MARKS)} /></td>
+                  <td><Tex latex={e.stability === 'critical' ? "V'' = 0" : e.stability === 'stable' ? "V'' > 0" : "V'' < 0"} /></td>
                   <td class={`stab ${e.stability}`}>{e.stability === 'critical' ? 'critical (V″ = 0)' : e.stability}</td>
                 </tr>
               ))}
@@ -275,8 +292,8 @@ function Explore({ sys, limitTex, initialRatio }: { sys: StabilitySystem; limitT
         </div>
       </div>
       <div class="plots">
-        <PathPlot sys={sys} ratio={r} eqs={eqs} />
-        <EnergyPlot sys={sys} lambda={lambda} eqs={eqs} />
+        <PathPlot sys={sys} ratio={r} eqs={eqs} marks={marks} />
+        <EnergyPlot sys={sys} lambda={lambda} eqs={eqs} marks={marks} />
       </div>
     </section>
   );
@@ -381,7 +398,7 @@ function RodBuilder() {
 }
 
 // ---------- preset systems (two-rod arch, inclined spring on a guide) ----------
-function SliderSketch({ phi0 }: { phi0: number }) {
+function SliderSketch({ phi0, label = 'φ₀' }: { phi0: number; label?: string }) {
   const W = 340, H = 230, ox = 44, oy = 70, gx = 270, f = Math.min(Math.max(phi0, 0.12), 0.75);
   const sy = oy + (gx - ox) * Math.tan(f);
   return (
@@ -397,7 +414,7 @@ function SliderSketch({ phi0 }: { phi0: number }) {
       <line x1={ox - 17} y1={oy + 17} x2={ox + 17} y2={oy + 17} stroke="var(--ink)" stroke-width="2" />
       <circle cx={ox} cy={oy} r="4.5" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2" />
       <path d={`M${ox + 60} ${oy} A60 60 0 0 1 ${ox + 60 * Math.cos(f)} ${oy + 60 * Math.sin(f)}`} fill="none" stroke="var(--blue)" />
-      <text x={ox + 66} y={oy + 16} font-size="13" fill="var(--blue)">φ₀</text>
+      <text x={ox + 66} y={oy + 16} font-size="13" fill="var(--blue)">{label}</text>
       <text x={(ox + gx) / 2 + 4} y={(oy + sy) / 2 + 22} font-size="13" fill="var(--muted)">K</text>
       <text x={ox - 22} y={oy + 5} font-size="13" fill="var(--muted)">O</text>
       <line x1={ox} y1={H - 22} x2={gx} y2={H - 22} stroke="var(--blue)" />
@@ -409,52 +426,79 @@ function SliderSketch({ phi0 }: { phi0: number }) {
 }
 
 interface Preset {
-  intro: preact.ComponentChildren;
-  angleName: string;
-  defaultDeg: string;
+  intro: (a: string) => preact.ComponentChildren;
+  /** the lecture's symbol for the initial angle, as typed by default, in LaTeX and plain */
+  defaultSymbol: string; fromTex: string; fromPlain: string;
+  /** Greek name of the coordinate, so the initial angle cannot take its letter */
+  coordName: string;
+  sampleDeg: number;
   steps: Step[];
   make: (p: ArchParams) => StabilitySystem;
-  sketch: (angle: number) => preact.ComponentChildren;
-  limitTex: (sys: StabilitySystem, p: ArchParams) => string;
+  limitAngle: (p: ArchParams) => number;
+  sketch: (angle: number, a: string) => preact.ComponentChildren;
+  limitTex: (a: string, approx: boolean) => string;
 }
 
 const PRESETS: Record<'arch' | 'slider', Preset> = {
   arch: {
-    intro: <p>Rigid rods <i>OB</i> and <i>AB</i> of length <i>l</i>, pin at <i>O</i>, roller at <i>A</i>. The spring <i>k</i> between <i>O</i> and <i>A</i> is unloaded at the initial angle α₀. Load <i>P</i> at <i>B</i>. Lecture 14, exercise 2.</p>,
-    angleName: 'α₀', defaultDeg: '30', steps: ARCH_STEPS, make: arch,
-    sketch: (a) => <ArchSketch alpha0={a} />,
-    limitTex: (sys, p) => `P_{lim} = ${fmt(sys.ref, 4)}\\,kl,\\qquad \\alpha^* = ${fmt(toDeg(archLimitAngle(p)), 2)}^\\circ`,
+    intro: (a) => <p>Rigid rods <i>OB</i> and <i>AB</i> of length <i>l</i>, pin at <i>O</i>, roller at <i>A</i>. The spring <i>k</i> between <i>O</i> and <i>A</i> is unloaded at the initial angle {a}. Load <i>P</i> at <i>B</i>. Lecture 14, exercise 2.</p>,
+    defaultSymbol: 'α₀', fromTex: '\\alpha_0', fromPlain: 'α₀', coordName: 'alpha', sampleDeg: 30,
+    steps: ARCH_STEPS, make: arch, limitAngle: archLimitAngle,
+    sketch: (angle, a) => <ArchSketch alpha0={angle} label={a} />,
+    limitTex: (a, approx) => approx
+      ? `P_{lim} \\simeq \\frac{4kl}{3\\sqrt3}\\,${a}^3, \\qquad \\alpha^* \\simeq \\frac{${a}}{\\sqrt3}`
+      : `P_{lim} = 4kl\\,\\big(1 - (\\cos${a})^{2/3}\\big)^{3/2}, \\qquad \\alpha^* = \\arccos\\big((\\cos${a})^{1/3}\\big)`,
   },
   slider: {
-    intro: <p>A spring <i>K</i> goes from the pin <i>O</i> (free rotation) to a slider on a vertical guide at distance <i>L</i>. It is unloaded at the angle φ₀ below the horizontal. A vertical load <i>F</i> pushes the slider.</p>,
-    angleName: 'φ₀', defaultDeg: '20', steps: SLIDER_STEPS, make: slider,
-    sketch: (a) => <SliderSketch phi0={a} />,
-    limitTex: (sys, p) => `F_{lim} = ${fmt(sys.ref, 4)}\\,KL,\\qquad \\varphi^* = ${fmt(toDeg(sliderLimitAngle(p)), 2)}^\\circ`,
+    intro: (a) => <p>A spring <i>K</i> goes from the pin <i>O</i> (free rotation) to a slider on a vertical guide at distance <i>L</i>. It is unloaded at the angle {a} below the horizontal. A vertical load <i>F</i> pushes the slider.</p>,
+    defaultSymbol: 'φ₀', fromTex: '\\varphi_0', fromPlain: 'φ₀', coordName: 'phi', sampleDeg: 20,
+    steps: SLIDER_STEPS, make: slider, limitAngle: sliderLimitAngle,
+    sketch: (angle, a) => <SliderSketch phi0={angle} label={a} />,
+    limitTex: (a, approx) => approx
+      ? `F_{lim} \\simeq \\frac{KL}{3\\sqrt3}\\,${a}^3, \\qquad \\varphi^* \\simeq \\frac{${a}}{\\sqrt3}`
+      : `F_{lim} = KL\\,\\big((\\cos${a})^{-2/3} - 1\\big)^{3/2}, \\qquad \\varphi^* = \\arccos\\big((\\cos${a})^{1/3}\\big)`,
   },
 };
 
 function PresetPanel({ preset }: { preset: Preset }) {
   const [approx, setApprox] = useState(false);
-  // The exercise stays symbolic in the initial angle; the diagrams need one shape, so they use a fixed sample angle.
-  const params: ArchParams = { alpha0: (Number(preset.defaultDeg) * Math.PI) / 180, approx };
+  const [symSrc, setSymSrc] = useState(preset.defaultSymbol);
+  const parsed = parseAngleSymbol(symSrc, preset.coordName);
+  const sym: AngleSymbol = parsed ?? parseAngleSymbol(preset.defaultSymbol, preset.coordName)!;
+  // The solution is symbolic in the initial angle; only the shape of the diagrams needs a sample value.
+  const params: ArchParams = { alpha0: (preset.sampleDeg * Math.PI) / 180, approx };
   const sys = useMemo(() => preset.make(params), [preset, approx]);
+  const steps = useMemo(() => renameAngle(preset.steps, preset.fromTex, preset.fromPlain, sym), [preset, sym.tex]);
+  const a = params.alpha0, aStar = preset.limitAngle(params);
+  const star = `${sys.coordTex}^*`;
+  const marks: Mark[] = [
+    { q: -Math.PI / 2, tex: '-\\tfrac{\\pi}{2}', plain: '−π/2' },
+    { q: -a, tex: `-${sym.tex}`, plain: `−${sym.plain}` },
+    { q: -aStar, tex: `-${star}`, plain: `−${sys.coord}*` },
+    { q: 0, tex: '0', plain: '0' },
+    { q: aStar, tex: star, plain: `${sys.coord}*` },
+    { q: a, tex: sym.tex, plain: sym.plain },
+    { q: Math.PI / 2, tex: '\\tfrac{\\pi}{2}', plain: 'π/2' },
+  ];
   return (
     <>
       <div class="builder">
-        <div class="panel paper-panel">{preset.sketch(params.alpha0)}</div>
+        <div class="panel paper-panel">{preset.sketch(a, sym.plain)}</div>
         <div class="panel">
-          {preset.intro}
+          {preset.intro(sym.plain)}
           <div class="fields">
-            <label class="check"><input type="checkbox" checked={approx} onChange={(e) => setApprox(e.currentTarget.checked)} /> Approximate energy for small {preset.angleName}</label>
+            <label>Symbol of the initial angle <input class="short" aria-label="Symbol of the initial angle" value={symSrc} onInput={(e) => setSymSrc(e.currentTarget.value)} /></label>
+            <label class="check"><input type="checkbox" checked={approx} onChange={(e) => setApprox(e.currentTarget.checked)} /> Approximate energy for small {sym.plain}</label>
           </div>
-          <p class="note">Everything is symbolic in {preset.angleName}: there is nothing numeric to enter. Only the diagrams below need a shape, so they are drawn for {preset.angleName} = {preset.defaultDeg}°.</p>
+          {!parsed && <p class="msg err">"{symSrc}" is not a symbol: type a letter or a Greek name, e.g. x, a0, beta, {preset.defaultSymbol}. It cannot be a number, {sys.coord} itself or a letter the system already uses (k, l, K, L, P, F). The solution uses {sym.plain} meanwhile.</p>}
+          <p class="note">The solution is written in {sym.plain}, with nothing numeric to enter. Only the shape of the diagrams below uses a sample {sym.plain}.</p>
         </div>
       </div>
       <section aria-labelledby="solution-title">
         <h2 id="solution-title">Solution</h2>
-        <Stepper steps={preset.steps} />
+        <Stepper steps={steps} />
       </section>
-      <Explore key={String(approx)} sys={sys} limitTex={preset.limitTex(sys, params)} initialRatio={0.5} />
+      <Explore key={String(approx)} sys={sys} limitTex={preset.limitTex(sym.tex, approx)} initialRatio={0.5} marks={marks} />
     </>
   );
 }
