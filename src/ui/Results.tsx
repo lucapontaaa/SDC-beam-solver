@@ -33,7 +33,7 @@ export function Results({ beam, analysis, results, method, onEdit }: {
 }) {
   const names = pointNames(beam, results.points);
   const syms = loadSymbols(beam);
-  const [values, setValues] = useState<Partial<Record<Sym, number>>>(() => drawingDefaults(syms));
+  const values: Partial<Record<Sym, number>> = drawingDefaults(syms);
   const ans = answers(beam, results);
   const mExtremes = results.notable.filter((n) => n.label === 'M extreme').map((n) => ({ s: n.s.evaluate(), v: results.M.at(n.s, 'left') }));
   const diagrams: ['M' | 'T' | 'N' | 'w' | 'u', Piecewise, Label[]][] = [
@@ -64,19 +64,7 @@ export function Results({ beam, analysis, results, method, onEdit }: {
       <div class="grid2">
         {diagrams.map(([name, f, labels]) => <Diagram key={name} name={name} f={f} points={results.points} names={names} labels={labels} values={values} />)}
       </div>
-      <p class="hint">Diagrams drawn for l = EI = EA = 1 and {syms.length ? syms.map((s) => `${s} = ${values[s] ?? 1}`).join(', ') : 'loads = 1'}. M is drawn on the side of the tensioned fibres.</p>
-      {syms.length > 1 && (
-        <details class="card" open>
-          <summary>Drawing values (independent symbols)</summary>
-          <div class="row">
-            {syms.map((s) => (
-              <label key={s}>{s} = <input class="c" type="number" step="any" aria-label={`Drawing value of ${s}`} value={values[s] ?? 1}
-                onInput={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setValues({ ...values, [s]: v }); }} /></label>
-            ))}
-            <span class="hint">Only the drawing changes; formulas and values stay symbolic.</span>
-          </div>
-        </details>
-      )}
+      <p class="hint">Formulas and values are symbolic; only the diagram shapes use l = EI = EA = 1 and {syms.length ? syms.map((s) => `${s} = ${values[s] ?? 1}`).join(', ') : 'loads = 1'}. M is drawn on the side of the tensioned fibres.</p>
 
       <MethodPanel beam={beam} analysis={analysis} />
     </div>

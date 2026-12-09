@@ -107,7 +107,7 @@ describe('independent symbols: no maximum is claimed that depends on their ratio
   });
   it('F and q: the same in the answers and in the steps of method (a)', () => {
     const beam = beamOf({ length: 'l', originFromLeft: '0', rows: [
-      { id: 1, kind: 'fixed', name: 'A', s: '0' }, { id: 2, kind: 'force', s: 'l', coef: '1', sym: 'F', dir: 90 }, { id: 3, kind: 'dforce', s: '0', s2: 'l', coef: '1', sym: 'q', dir: 270 }] });
+      { id: 1, kind: 'fixed', name: 'A', s: '0' }, { id: 2, kind: 'force', s: 'l', value: 'F', dir: 90 }, { id: 3, kind: 'dforce', s: '0', s2: 'l', value: 'q', dir: 270 }] });
     const r = solveMethodA(beam);
     if (!r.ok) throw new Error(r.reason);
     const all = [...answers(beam, r.results).map((a) => a.latex), ...r.steps.map((s) => s.result ?? '')];

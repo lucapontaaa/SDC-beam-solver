@@ -7,12 +7,8 @@ const catalogue = JSON.parse(readFileSync(new URL('../../test-cases/beams.json',
 
 /** How a student would type a catalogue position: "3*l/2" → "3l/2". */
 const typed = (expr: string) => expr.replace(/\*l/g, 'l').replace(/\s+/g, '');
-/** Catalogue value → coefficient + symbol from the menu. */
-function coefSym(value: string): { coef: string; sym: string } {
-  const m = value.match(/^(-?)(?:(sqrt\(2\)|\d+)\*)?([A-Za-z]+)$/);
-  if (!m) throw new Error(`unexpected catalogue value ${value}`);
-  return { coef: (m[1] || '') + (m[2] ?? '1'), sym: m[3] };
-}
+/** How a student would type a catalogue value: "sqrt(2)*F" → "sqrt(2)F", "2*q" → "2q". */
+const typedValue = (v: string) => v.replace(/\*/g, '');
 
 function formFromCatalogue(b: CatalogueBeam): Form {
   let id = 1;
@@ -20,7 +16,7 @@ function formFromCatalogue(b: CatalogueBeam): Form {
     const r: Row = { id: id++, kind: it.kind as Row['kind'], s: typed(it.at ?? it.from!) };
     if (it.name) r.name = it.name;
     if (it.to) r.s2 = typed(it.to);
-    if (it.value) Object.assign(r, coefSym(it.value));
+    if (it.value) r.value = typedValue(it.value);
     if (it.dir != null) r.dir = it.dir;
     if (it.side) r.side = it.side;
     if (it.imposed) r.imposed = { ...it.imposed };
@@ -69,9 +65,22 @@ describe('formToBeam: row-level errors', () => {
     const r = formToBeam(form([{ id: 7, kind: 'pin', name: 'A', s: '3x' }]));
     expect(r).toEqual({ ok: false, errors: [{ rowId: 7, message: 'Position "3x" is not a multiple of l (e.g. 3l/2).' }] });
   });
-  it('rejects a coefficient that is not a fraction', () => {
-    const r = formToBeam(form([{ id: 2, kind: 'force', s: 'l', coef: 'abc', sym: 'F', dir: 270 }]));
-    expect(r).toEqual({ ok: false, errors: [{ rowId: 2, message: 'Value "abc" is not a number or fraction (e.g. 3/2).' }] });
+  it('rejects a value that is not a multiple of an allowed symbol', () => {
+    for (const v of ['abc', '3', 'q', 'Fl'])
+      expect(formToBeam(form([{ id: 2, kind: 'force', s: 'l', value: v, dir: 270 }]))).toEqual({ ok: false, errors: [{ rowId: 2, message: `Value "${v}" must be a multiple of F, ql or m/l, e.g. F, 2F, F/2.` }] });
+  });
+  it('reads symbolic load values', () => {
+    const ok = (kind: 'force' | 'couple' | 'dforce' | 'dcouple', v: string, latex: string) => {
+      const r = formToBeam(form([{ id: 2, kind, s: '0', s2: 'l', value: v, dir: 270 }]));
+      expect(r.ok && r.beam.loads[0].value.toLatex()).toBe(latex);
+    };
+    ok('force', '-3/2 ql', '-\\frac{3}{2}ql');
+    ok('force', '2F', '2F');
+    ok('force', 'sqrt(2)F', '\\sqrt{2}F');
+    ok('couple', 'ql²', 'ql^{2}');
+    ok('couple', 'Fl/2', '\\frac{1}{2}Fl');
+    ok('dforce', 'q', 'q');
+    ok('dcouple', 'm', 'm');
   });
   it('rejects a bad beam length', () => {
     const r = formToBeam({ length: 'zero', originFromLeft: '0', rows: [] });
@@ -82,7 +91,7 @@ describe('formToBeam: row-level errors', () => {
       { id: 1, kind: 'pin', name: 'A', s: '0' },
       { id: 2, kind: 'hinge', s: 'l/2' },
       { id: 3, kind: 'roller', name: 'B', s: '3l/2' },
-      { id: 4, kind: 'force', s: '2 l', coef: '-3/2', sym: 'ql', dir: 315 },
+      { id: 4, kind: 'force', s: '2 l', value: '-3/2 ql', dir: 315 },
     ]));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -94,7 +103,7 @@ describe('formToBeam: row-level errors', () => {
 describe('formToBeam: automatic letters left to right', () => {
   const ex1 = (extra: Row[]): Form => ({
     length: '4l', originFromLeft: 'l',
-    rows: [{ id: 1, kind: 'pin', name: 'B', s: '0' }, { id: 2, kind: 'roller', name: 'C', s: '2l' }, { id: 3, kind: 'force', s: '-l', coef: '1', sym: 'F', dir: 270 }, ...extra],
+    rows: [{ id: 1, kind: 'pin', name: 'B', s: '0' }, { id: 2, kind: 'roller', name: 'C', s: '2l' }, { id: 3, kind: 'force', s: '-l', value: 'F', dir: 270 }, ...extra],
   });
   it('names an unnamed roller at the right end D (points A, B, C, D from the left)', () => {
     const r = formToBeam(ex1([{ id: 4, kind: 'roller', name: '', s: '3l' }]));
