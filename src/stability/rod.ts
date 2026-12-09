@@ -300,7 +300,7 @@ export function analyzeRod(items: RodItem[]): RodAnalysis {
     ref, refKind: pcNum ? 'critical' : 'none', refTex: Pcr ? `P_{cr} = ${Pcr.toLatex()}` : 'P',
     branches: load ? [{ from: -Math.PI, to: Math.PI, load }] : [],
     trivial,
-    pathX: (q) => q, pathXTex: '\\theta', plotRange: [-Math.PI, Math.PI],
+    pathX: (q) => q, pathXTex: '\\theta', pathLabel: 'θ', loadName: 'P', plotRange: [-Math.PI, Math.PI],
     maxRatio: 3, yMin: pcNum ? 0 : -3,
   };
   return { V, dV, d2V, path, trivial, d2V0, Pcr, straight, bifurcation, hasLoad, system };

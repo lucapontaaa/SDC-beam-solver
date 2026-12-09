@@ -60,4 +60,15 @@ describe('Stability section', () => {
     fireEvent.input(screen.getByLabelText('Load ratio'), { target: { value: '1.2' } });
     expect(rows()).toEqual(['stable']);
   });
+
+  it('solves the spring on a vertical guide with a snap-through', () => {
+    openStability();
+    fireEvent.click(screen.getByRole('tab', { name: 'Spring on a guide' }));
+    expect(screen.getByLabelText('Load ratio')).toBeTruthy();
+    expect(rows()).toEqual(['stable', 'unstable', 'stable']); // F = 0.5 F_lim
+    fireEvent.input(screen.getByLabelText('Load ratio'), { target: { value: '1.2' } });
+    expect(rows()).toEqual(['stable']);
+    allSteps();
+    expect(screen.getByText('Small φ₀: equilibrium for F ≠ 0')).toBeTruthy();
+  });
 });

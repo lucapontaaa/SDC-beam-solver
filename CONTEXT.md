@@ -122,7 +122,7 @@ _Avoid_: Procedure, walkthrough
 ## Stability
 
 **Stability system**:
-A one-degree-of-freedom rigid system with springs under dead loads, studied with the principle of minimum potential energy (Lecture 14): a rod built by the user, or the two-rod arch + spring.
+A one-degree-of-freedom rigid system with springs under dead loads, studied with the principle of minimum potential energy (Lecture 14): a rod built by the user, the two-rod arch + spring, or the inclined spring on a vertical guide (spring from a pin to a slider, load F on the slider).
 
 **Rod builder**:
 A rigid rod of length l pinned at its base, to which the user adds rotational springs (base), horizontal or vertical springs and forces at heights a·l, and couples; stiffnesses are written in k, loads in P (couples in Pl). Springs keep their direction, loads are dead loads.
