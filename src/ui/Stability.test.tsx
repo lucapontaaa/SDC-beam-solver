@@ -71,4 +71,13 @@ describe('Stability section', () => {
     allSteps();
     expect(screen.getByText('Small φ₀: equilibrium for F ≠ 0')).toBeTruthy();
   });
+
+  it('asks for no numeric data in any exercise', () => {
+    openStability();
+    for (const tab of ['Build a rod', 'Two-rod arch', 'Spring on a guide']) {
+      fireEvent.click(screen.getByRole('tab', { name: tab }));
+      expect(document.querySelectorAll('input[type=number]').length).toBe(0);
+      expect(screen.queryByLabelText('Initial angle in degrees')).toBeNull();
+    }
+  });
 });

@@ -39,8 +39,8 @@ export function Builder({ initial = EMPTY_FORM, onConfirm }: { initial?: Form; o
       const id = Math.max(0, ...f.rows.map((r) => r.id)) + 1;
       const row: Row = { id, kind, s: '0' };
       if (kind === 'fixed' || kind === 'pin' || kind === 'roller') row.name = '';
-      if (kind === 'force' || kind === 'dforce') { row.coef = '1'; row.sym = SYMBOL_MENU[kind][0][0]; row.dir = 270; }
-      if (kind === 'couple' || kind === 'dcouple') { row.coef = '1'; row.sym = SYMBOL_MENU[kind][0][0]; }
+      if (kind === 'force' || kind === 'dforce') { row.value = SYMBOL_MENU[kind][0][0]; row.dir = 270; }
+      if (kind === 'couple' || kind === 'dcouple') row.value = SYMBOL_MENU[kind][0][0];
       if (kind === 'dforce' || kind === 'dcouple') row.s2 = 'l';
       return { ...f, rows: [...f.rows, row] };
     });
@@ -50,7 +50,7 @@ export function Builder({ initial = EMPTY_FORM, onConfirm }: { initial?: Form; o
       <div class="card row">
         <label>Beam length <input class="s" aria-label="Beam length" value={form.length} onInput={(e) => setForm({ ...form, length: e.currentTarget.value })} /></label>
         <label>Origin of s, from the left end <input class="s" aria-label="Origin of s" value={form.originFromLeft} onInput={(e) => setForm({ ...form, originFromLeft: e.currentTarget.value })} /></label>
-        <span class="hint">Positions are multiples of l relative to the origin, e.g. <code>3l/2</code>, <code>-l</code>. Imposed values are symbolic: <code>phi</code> for an angle (φ), <code>x</code> for a displacement (u, w).</span>
+        <span class="hint">Everything is symbolic. Positions are multiples of l relative to the origin, e.g. <code>3l/2</code>, <code>-l</code>. Load values are multiples of the load symbols, e.g. <code>F</code>, <code>2F</code>, <code>ql/2</code>, <code>ql²</code>. Imposed values are symbolic: <code>phi</code> for an angle (φ), <code>x</code> for a displacement (u, w).</span>
       </div>
 
       <div class="card beam-sketch">
@@ -76,13 +76,10 @@ export function Builder({ initial = EMPTY_FORM, onConfirm }: { initial?: Form; o
                     {r.s2 != null && <> → <input class="s" aria-label={`End of row ${r.id}`} value={r.s2} onInput={(e) => update(r.id, { s2: e.currentTarget.value })} /></>}
                   </td>
                   <td>
-                    {r.coef != null && (r.kind === 'force' || r.kind === 'couple' || r.kind === 'dforce' || r.kind === 'dcouple') && (
-                      <>
-                        <input class="c" aria-label={`Coefficient of row ${r.id}`} value={r.coef} onInput={(e) => update(r.id, { coef: e.currentTarget.value })} /> ×{' '}
-                        <select aria-label={`Symbol of row ${r.id}`} value={r.sym} onChange={(e) => update(r.id, { sym: e.currentTarget.value })}>
-                          {SYMBOL_MENU[r.kind].map(([label]) => <option key={label} value={label}>{label}</option>)}
-                        </select>
-                      </>
+                    {r.value != null && (r.kind === 'force' || r.kind === 'couple' || r.kind === 'dforce' || r.kind === 'dcouple') && (
+                      <input class="s" aria-label={`Value of row ${r.id}`} value={r.value} placeholder={SYMBOL_MENU[r.kind].map(([l]) => l).join(', ')}
+                        title={`A multiple of ${SYMBOL_MENU[r.kind].map(([l]) => l).join(', ')}, e.g. ${SYMBOL_MENU[r.kind][0][0]}, 2${SYMBOL_MENU[r.kind][0][0]}, ${SYMBOL_MENU[r.kind][0][0]}/2`}
+                        onInput={(e) => update(r.id, { value: e.currentTarget.value })} />
                     )}
                     {isConstraint && (
                       <span class="hint">

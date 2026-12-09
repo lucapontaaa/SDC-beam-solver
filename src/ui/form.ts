@@ -11,8 +11,8 @@ export interface Row {
   /** position (start for distributed loads), typed relative to the origin of s, e.g. "3l/2" */
   s: string;
   s2?: string;
-  coef?: string;
-  sym?: string;
+  /** symbolic load value, e.g. "F", "2F", "ql/2", "sqrt(2)F" */
+  value?: string;
   dir?: number;
   side?: '' | 'left' | 'right';
   imposed?: { u?: string; w?: string; phi?: string };
@@ -31,7 +31,7 @@ export const KIND_LABEL: Record<RowKind, string> = {
   fixed: 'Fixed support', pin: 'Pin', roller: 'Roller', hinge: 'Internal hinge',
   force: 'Force', couple: 'Couple', dforce: 'Distributed force', dcouple: 'Distributed couple',
 };
-/** Symbol menu per load kind (label → expression). */
+/** Allowed symbols per load kind (label → expression): the value is a number times one of them. */
 export const SYMBOL_MENU: Record<'force' | 'couple' | 'dforce' | 'dcouple', [string, string][]> = {
   force: [['F', 'F'], ['ql', 'q*l'], ['m/l', 'm/l']],
   couple: [['Fl', 'F*l'], ['ql²', 'q*l**2'], ['m', 'm']],
@@ -83,10 +83,24 @@ export function parseImposed(src: string, kind: 'angle' | 'displacement'): Scala
   }
 }
 
-function parseNumber(src: string): Scalar | null {
+/**
+ * A load value typed as a symbolic expression: a number (fractions and √2 allowed) times one of the
+ * symbols allowed for that kind, e.g. "F", "-3/2 ql", "ql²", "sqrt(2)F". Null otherwise.
+ */
+export function parseLoadValue(kind: 'force' | 'couple' | 'dforce' | 'dcouple', src: string): Scalar | null {
+  const t = src.trim()
+    .replace(/·|×/g, '*').replace(/²/g, '**2').replace(/\^/g, '**').replace(/√\s*2/g, 'sqrt(2)')
+    .replace(/([Fqml])(?=[Fqml(])/g, '$1*')
+    .replace(/(\d|\))\s*(?=[A-Za-z(])/g, '$1*');
+  if (!t) return null;
   try {
-    const x = parseScalar(src.trim());
-    return x.isConstant() ? x : null;
+    const v = parseScalar(t);
+    if (v.isZero()) return null;
+    for (const [, expr] of SYMBOL_MENU[kind]) {
+      const unit = parseScalar(expr);
+      if (v.div(unit).isConstant()) return v;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -136,11 +150,12 @@ export function formToBeam(form: Form): FormResult {
     }
     if (r.kind === 'hinge') { beam.hinges.push({ at }); continue; }
 
-    const coef = parseNumber(r.coef ?? '1');
-    if (!coef) { err(`Value "${r.coef}" is not a number or fraction (e.g. 3/2).`); continue; }
-    const symExpr = SYMBOL_MENU[r.kind].find(([label]) => label === r.sym)?.[1];
-    if (!symExpr) { err(`Choose a symbol for the value.`); continue; }
-    const value = coef.mul(parseScalar(symExpr));
+    const value = parseLoadValue(r.kind, r.value ?? '');
+    if (!value) {
+      const labels = SYMBOL_MENU[r.kind].map(([label]) => label);
+      err(`Value "${r.value ?? ''}" must be a multiple of ${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}, e.g. ${labels[0]}, 2${labels[0]}, ${labels[0]}/2.`);
+      continue;
+    }
 
     if (r.kind === 'force') beam.loads.push({ kind: 'force', at, value, dir: r.dir ?? 270 });
     else if (r.kind === 'couple') beam.loads.push({ kind: 'couple', at, value, side: r.side || undefined });

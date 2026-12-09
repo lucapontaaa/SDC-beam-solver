@@ -7,6 +7,6 @@ export const EXERCISE_1: Form = {
   rows: [
     { id: 1, kind: 'pin', name: 'B', s: '0' },
     { id: 2, kind: 'roller', name: 'C', s: '2l' },
-    { id: 3, kind: 'force', s: '-l', coef: '1', sym: 'F', dir: 270 },
+    { id: 3, kind: 'force', s: '-l', value: 'F', dir: 270 },
   ],
 };

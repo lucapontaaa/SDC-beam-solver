@@ -59,17 +59,9 @@ describe('Results page: drawing values for independent symbols', () => {
   };
   const mPath = (c: Element) => c.querySelector('[data-diagram="M"] path')!.getAttribute('d');
 
-  it('appears with independent symbols and changes the drawing, not the formulas', () => {
-    const { container } = showBeam(mixed);
-    const before = mPath(container);
-    const formula = container.querySelector('[data-diagram="M"] .formula [data-latex]')!.getAttribute('data-latex');
-    fireEvent.input(screen.getByLabelText('Drawing value of m'), { target: { value: '3' } });
-    expect(mPath(container)).not.toBe(before);
-    expect(container.querySelector('[data-diagram="M"] .formula [data-latex]')!.getAttribute('data-latex')).toBe(formula);
-    expect(screen.queryByLabelText('Drawing value of F')).toBeNull();
-  });
-
-  it('is absent with a single load symbol', () => {
+  it('never asks for numeric drawing values', () => {
+    showBeam(mixed);
+    expect(screen.queryByLabelText(/Drawing value of/)).toBeNull();
     show('prof-ex1-overhang-elastic-line');
     expect(screen.queryByLabelText(/Drawing value of/)).toBeNull();
   });

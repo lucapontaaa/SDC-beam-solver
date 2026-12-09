@@ -434,12 +434,10 @@ const PRESETS: Record<'arch' | 'slider', Preset> = {
 };
 
 function PresetPanel({ preset }: { preset: Preset }) {
-  const [angleDeg, setAngleDeg] = useState(preset.defaultDeg);
   const [approx, setApprox] = useState(false);
-  const a0 = Number(angleDeg.replace(',', '.'));
-  const a0ok = Number.isFinite(a0) && a0 >= 1 && a0 <= 80;
-  const params: ArchParams = { alpha0: ((a0ok ? a0 : Number(preset.defaultDeg)) * Math.PI) / 180, approx };
-  const sys = useMemo(() => preset.make(params), [preset, params.alpha0, approx]);
+  // The exercise stays symbolic in the initial angle; the diagrams need one shape, so they use a fixed sample angle.
+  const params: ArchParams = { alpha0: (Number(preset.defaultDeg) * Math.PI) / 180, approx };
+  const sys = useMemo(() => preset.make(params), [preset, approx]);
   return (
     <>
       <div class="builder">
@@ -447,18 +445,16 @@ function PresetPanel({ preset }: { preset: Preset }) {
         <div class="panel">
           {preset.intro}
           <div class="fields">
-            <label>Initial angle {preset.angleName} in degrees <input class="short" aria-label="Initial angle in degrees" value={angleDeg} onInput={(e) => setAngleDeg(e.currentTarget.value)} /></label>
             <label class="check"><input type="checkbox" checked={approx} onChange={(e) => setApprox(e.currentTarget.checked)} /> Approximate energy for small {preset.angleName}</label>
           </div>
-          {!a0ok && <p class="msg err">Enter {preset.angleName} between 1 and 80 degrees. The diagrams use {preset.defaultDeg}° meanwhile.</p>}
-          <p class="note">The solution stays symbolic; the value of {preset.angleName} only sets the diagrams.</p>
+          <p class="note">Everything is symbolic in {preset.angleName}: there is nothing numeric to enter. Only the diagrams below need a shape, so they are drawn for {preset.angleName} = {preset.defaultDeg}°.</p>
         </div>
       </div>
       <section aria-labelledby="solution-title">
         <h2 id="solution-title">Solution</h2>
         <Stepper steps={preset.steps} />
       </section>
-      <Explore key={`${params.alpha0}-${approx}`} sys={sys} limitTex={preset.limitTex(sys, params)} initialRatio={0.5} />
+      <Explore key={String(approx)} sys={sys} limitTex={preset.limitTex(sys, params)} initialRatio={0.5} />
     </>
   );
 }
