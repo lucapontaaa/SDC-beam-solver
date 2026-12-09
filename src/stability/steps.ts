@@ -101,7 +101,7 @@ export const SLIDER_STEPS: Step[] = [
     blocks: [
       txt('Differentiate $V\' = \\frac{L}{\\cos^2\\varphi}(F - F_{eq})$ and use $F = F_{eq}$:'),
       eq("V''(\\varphi_{eq}) = -\\frac{L}{\\cos^2\\varphi_{eq}}\\,\\frac{dF_{eq}}{d\\varphi}, \\qquad \\frac{dF_{eq}}{d\\varphi} = KL\\left(\\frac{\\cos\\varphi}{\\cos\\varphi_0} - \\frac{1}{\\cos^2\\varphi}\\right) = KL\\,\\frac{\\cos^3\\varphi - \\cos\\varphi_0}{\\cos^2\\varphi\\cos\\varphi_0}"),
-      eq('|\\varphi| > \\varphi^* = \\arccos\\big((\\cos\\varphi_0)^{1/3}\\big) \;\\Rightarrow\; \\text{stable}, \\qquad |\\varphi| < \\varphi^* \;\\Rightarrow\; \\text{unstable}'),
+      eq('|\\varphi| > \\varphi^* = \\arccos\\big((\\cos\\varphi_0)^{1/3}\\big) \\;\\Rightarrow\\; \\text{stable}, \\qquad |\\varphi| < \\varphi^* \\;\\Rightarrow\\; \\text{unstable}'),
     ],
     result: '\\text{stable} \\iff \\frac{dF_{eq}}{d\\delta} > 0 \\iff |\\varphi_{eq}| > \\arccos\\big((\\cos\\varphi_0)^{1/3}\\big)',
   },
@@ -119,7 +119,7 @@ export const SLIDER_STEPS: Step[] = [
     blocks: [
       txt('For $\\varphi_0 \\ll 1$: $\\dfrac{1}{\\cos\\varphi} - \\dfrac{1}{\\cos\\varphi_0} \\simeq \\dfrac{\\varphi^2 - \\varphi_0^2}{2}$, $\\tan\\varphi - \\tan\\varphi_0 \\simeq \\varphi - \\varphi_0$.'),
       eq('V \\simeq \\tfrac18 KL^2(\\varphi^2 - \\varphi_0^2)^2 + FL(\\varphi - \\varphi_0)'),
-      eq("V' = \\tfrac12 KL^2\\,\\varphi(\\varphi^2 - \\varphi_0^2) + FL = 0 \;\\Rightarrow\; \\frac{F_{eq}(\\varphi)}{KL} = \\tfrac12\\,\\varphi\\,(\\varphi_0^2 - \\varphi^2)"),
+      eq("V' = \\tfrac12 KL^2\\,\\varphi(\\varphi^2 - \\varphi_0^2) + FL = 0 \\;\\Rightarrow\\; \\frac{F_{eq}(\\varphi)}{KL} = \\tfrac12\\,\\varphi\\,(\\varphi_0^2 - \\varphi^2)"),
       txt('For a given $F$ the equilibria are the real roots of the cubic $\\varphi^3 - \\varphi_0^2\\varphi + \\dfrac{2F}{KL} = 0$: three for $|F| < F_{lim}$, one for $|F| > F_{lim}$.'),
       eq("V'' = \\tfrac12 KL^2(3\\varphi^2 - \\varphi_0^2) \\gtrless 0 \\quad\\text{for}\\quad |\\varphi| \\gtrless \\frac{\\varphi_0}{\\sqrt3}, \\qquad F_{lim} \\simeq \\frac{KL}{3\\sqrt3}\\,\\varphi_0^3"),
     ],

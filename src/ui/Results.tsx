@@ -58,7 +58,7 @@ export function Results({ beam, analysis, results, method, onEdit }: {
 
       <div class="card">
         <h2>Answers</h2>
-        <div class="answers">{ans.map((a) => <div key={a.key} class="answer"><Tex latex={a.latex} /></div>)}</div>
+        <div class="answers">{ans.map((a) => <div key={a.key} class="answer"><Tex fit latex={a.latex} /></div>)}</div>
       </div>
 
       <div class="grid2">

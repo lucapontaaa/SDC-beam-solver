@@ -275,7 +275,7 @@ function Explore({ sys, limitTex, initialRatio, marks }: { sys: StabilitySystem;
           <input id="load-ratio" type="range" min="0" max={sys.maxRatio} step="0.01" value={r} aria-label="Load ratio" onInput={(e) => setRatio(Number(e.currentTarget.value))} />
           <output data-testid="load-value"><Tex latex={ref ? `${sys.loadName} = ${r.toFixed(2)}\\,${refTex}` : `P = ${r.toFixed(2)}`} /></output>
         </div>
-        {limitTex && <p class="note"><Tex latex={limitTex} /></p>}
+        {limitTex && <p class="note limit"><Tex fit latex={limitTex} /></p>}
         <div class="table-scroll">
           <table class="eq-table" aria-label="Equilibria at this load">
             <thead><tr><th scope="col">Equilibrium</th><th scope="col">V″</th><th scope="col">Stability</th></tr></thead>
@@ -343,19 +343,19 @@ function RodBuilder() {
             {ROD_EXAMPLES.map((ex) => <button key={ex.name} class="ghost" onClick={() => setRows(withIds(ex.rows))}>{ex.name}</button>)}
           </div>
           <div class="table-scroll">
-            <table class="elements">
+            <table class="elements stack-table">
               <thead><tr><th scope="col">Element</th><th scope="col">Height s</th><th scope="col">Value</th><th scope="col">Direction</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
               {rows.map((r) => {
                 const errs = parsed.errors.filter((e) => e.rowId === r.id);
                 return (
                   <tbody key={r.id} class={errs.length ? 'bad' : ''}>
                     <tr>
-                      <td>{ROW_LABEL[r.kind]}</td>
-                      <td>{r.kind === 'spring' || r.kind === 'force'
+                      <td data-label="">{ROW_LABEL[r.kind]}</td>
+                      <td data-label="Height s">{r.kind === 'spring' || r.kind === 'force'
                         ? <input class="short" aria-label={`Height of row ${r.id}`} value={r.at} onInput={(e) => update(r.id, { at: e.currentTarget.value })} />
                         : <span class="note">{r.kind === 'rot' ? 'base' : 'anywhere'}</span>}</td>
-                      <td><input class="short" aria-label={`Value of row ${r.id}`} value={r.value} onInput={(e) => update(r.id, { value: e.currentTarget.value })} /></td>
-                      <td>
+                      <td data-label="Value"><input class="short" aria-label={`Value of row ${r.id}`} value={r.value} onInput={(e) => update(r.id, { value: e.currentTarget.value })} /></td>
+                      <td data-label="Direction">
                         {r.kind === 'spring' && (
                           <select aria-label={`Direction of row ${r.id}`} value={r.dir} onChange={(e) => update(r.id, { dir: e.currentTarget.value as 'h' | 'v' })}>
                             <option value="h">horizontal</option><option value="v">vertical</option>
@@ -369,7 +369,7 @@ function RodBuilder() {
                         {r.kind === 'couple' && <span class="note">counter-clockwise positive</span>}
                         {r.kind === 'rot' && <span class="note">—</span>}
                       </td>
-                      <td><button class="icon" aria-label={`Remove row ${r.id}`} onClick={() => remove(r.id)}>✕</button></td>
+                      <td data-label=""><button class="icon" aria-label={`Remove row ${r.id}`} onClick={() => remove(r.id)}>✕</button></td>
                     </tr>
                     {errs.length > 0 && <tr class="err-row"><td colSpan={5}>{errs.map((e, i) => <p key={i} class="msg err">{e.message}</p>)}</td></tr>}
                   </tbody>
