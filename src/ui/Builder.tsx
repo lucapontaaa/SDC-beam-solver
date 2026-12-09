@@ -53,12 +53,12 @@ export function Builder({ initial = EMPTY_FORM, onConfirm }: { initial?: Form; o
         <span class="hint">Positions are multiples of l relative to the origin, e.g. <code>3l/2</code>, <code>-l</code>. Imposed values are symbolic: <code>phi</code> for an angle (φ), <code>x</code> for a displacement (u, w).</span>
       </div>
 
-      <div class="card">
-        <div class="hint">Live sketch (read-only)</div>
+      <div class="card beam-sketch">
         {conv.ok ? <Sketch beam={conv.beam} /> : <div class="hint">Fix the highlighted rows to see the sketch.</div>}
       </div>
 
       <div class="card">
+        <div class="table-scroll">
         <table>
           <thead><tr><th>Element</th><th>s</th><th>Value</th><th>Direction / side</th><th></th></tr></thead>
           <tbody>
@@ -109,15 +109,15 @@ export function Builder({ initial = EMPTY_FORM, onConfirm }: { initial?: Form; o
                     )}
                     {err.map((e, i) => <div key={i} class="msg err">{e.message}</div>)}
                   </td>
-                  <td><button aria-label={`Remove row ${r.id}`} onClick={() => remove(r.id)}>✕</button></td>
+                  <td><button class="icon" aria-label={`Remove row ${r.id}`} onClick={() => remove(r.id)}>✕</button></td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-        <div class="row" style={{ marginTop: '10px' }}>
-          <span class="hint">Add:</span>
-          {(Object.keys(KIND_LABEL) as RowKind[]).map((k) => <button key={k} onClick={() => add(k)}>+ {KIND_LABEL[k]}</button>)}
+        </div>
+        <div class="add">
+          {(Object.keys(KIND_LABEL) as RowKind[]).map((k) => <button key={k} class="ghost" onClick={() => add(k)}>+ {KIND_LABEL[k]}</button>)}
         </div>
       </div>
 

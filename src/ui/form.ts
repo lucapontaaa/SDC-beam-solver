@@ -76,7 +76,7 @@ export function parseImposed(src: string, kind: 'angle' | 'displacement'): Scala
     const base = v.evaluate({ l: 1.7, x: 1.3, delta: 1.1, phi: 0.7, phi0: 0.9 });
     const scaled = v.evaluate({ l: 3.4, x: 2.6, delta: 2.2, phi: 0.7, phi0: 0.9 });
     if (Math.abs(scaled - scale * base) > 1e-9 * Math.abs(base)) return null;
-    const stiff = v.evaluate({ l: 1.7, x: 1.3, delta: 1.1, phi: 0.7, phi0: 0.9, F: 2, q: 3, m: 5, EI: 7, EA: 11 });
+    const stiff = v.evaluate({ l: 1.7, x: 1.3, delta: 1.1, phi: 0.7, phi0: 0.9, F: 2, q: 3, m: 5, EI: 7, EA: 11, P: 13, k: 17 });
     return Math.abs(stiff - base) > 1e-9 * Math.abs(base) ? null : v;
   } catch {
     return null;

@@ -3,10 +3,10 @@
 import { Rational } from './rational';
 
 /** Course symbols, in display order (numerator order; also the term-sorting order). */
-export const SYMBOLS = ['F', 'q', 'm', 'EI', 'EA', 'phi0', 'delta', 'phi', 'x', 'l'] as const;
+export const SYMBOLS = ['F', 'q', 'm', 'P', 'k', 'EI', 'EA', 'phi0', 'delta', 'phi', 'x', 'l'] as const;
 export type Sym = (typeof SYMBOLS)[number];
 const NSYM = SYMBOLS.length;
-const SYM_LATEX: Record<Sym, string> = { F: 'F', q: 'q', m: 'm', EI: 'EI', EA: 'EA', phi0: '\\varphi_0', delta: '{\\delta}', phi: '{\\varphi}', x: 'x', l: 'l' };
+const SYM_LATEX: Record<Sym, string> = { F: 'F', q: 'q', m: 'm', P: 'P', k: 'k', EI: 'EI', EA: 'EA', phi0: '\\varphi_0', delta: '{\\delta}', phi: '{\\varphi}', x: 'x', l: 'l' };
 
 /** a + b√2 */
 class Root2 {
@@ -84,6 +84,23 @@ export class Scalar {
   }
 
   isZero() { return this.terms.size === 0; }
+  /** The part multiplying sym^power, with that factor removed (e.g. coeffOf('P', 1) of 2Pl + k is 2l). */
+  coeffOf(sym: Sym, power: number): Scalar {
+    const i = SYMBOLS.indexOf(sym);
+    return Scalar.from([...this.terms].flatMap(([k, c]) => {
+      const e = expsOf(k);
+      if (e[i] !== power) return [];
+      e[i] = 0;
+      return [[keyOf(e), c] as [string, Root2]];
+    }));
+  }
+  /** Exponents of every symbol over all terms (min, max), for dimension checks. */
+  degreeIn(sym: Sym): { min: number; max: number } | null {
+    if (this.isZero()) return null;
+    const i = SYMBOLS.indexOf(sym);
+    const xs = [...this.terms.keys()].map((k) => expsOf(k)[i]);
+    return { min: Math.min(...xs), max: Math.max(...xs) };
+  }
   equals(o: Scalar) { return this.sub(o).isZero(); }
   /** True when every term is a plain number (no symbols); zero counts as constant. */
   isConstant() { return [...this.terms.keys()].every((k) => expsOf(k).every((x) => x === 0)); }

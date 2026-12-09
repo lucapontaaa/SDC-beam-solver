@@ -46,7 +46,7 @@ export function Results({ beam, analysis, results, method, onEdit }: {
 
   return (
     <div>
-      <div class="card">
+      <div class="card beam-sketch">
         <Sketch beam={beam} reactions={results.reactions} />
         <div class="row">
           <span role="status" class="msg ok">{describeAnalysis(analysis).text}</span>

@@ -2,7 +2,7 @@
 // Everything here is dimensionless: the load is λ = P / (load unit) and the energy is V / (energy unit),
 // so the numbers do not depend on the values of k and l.
 
-export type SystemId = 'rotational' | 'translational' | 'arch';
+export type SystemId = 'rod' | 'arch';
 
 export interface ArchParams {
   /** initial angle of the rods, in radians */
@@ -30,7 +30,7 @@ export interface StabilitySystem {
   d2V: (q: number, lambda: number) => number;
   /** critical (bifurcation) or limit (snap-through) load, in load units */
   ref: number;
-  refKind: 'critical' | 'limit';
+  refKind: 'critical' | 'limit' | 'none';
   refTex: string;
   /** non-trivial branches; `trivial` adds the straight configuration q = 0, in equilibrium for every load */
   branches: Branch[];
@@ -40,37 +40,12 @@ export interface StabilitySystem {
   pathXTex: string;
   /** coordinate range drawn in the diagrams */
   plotRange: [number, number];
+  /** slider and diagram range of P / ref, and lowest P / ref drawn */
+  maxRatio: number;
+  yMin: number;
 }
 
 const HALF_PI = Math.PI / 2;
-
-export function rotationalSpring(): StabilitySystem {
-  return {
-    id: 'rotational', name: 'Rod + rotational spring', coord: 'θ', coordTex: '\\theta',
-    domain: [-Math.PI, Math.PI], loadUnitTex: 'k/l', energyUnitTex: 'k',
-    V: (t, L) => 0.5 * t * t - L * (1 - Math.cos(t)),
-    dV: (t, L) => t - L * Math.sin(t),
-    d2V: (t, L) => 1 - L * Math.cos(t),
-    ref: 1, refKind: 'critical', refTex: 'P_{cr} = \\dfrac{k}{l}',
-    branches: [{ from: -Math.PI, to: Math.PI, load: (t) => (t === 0 ? 1 : t / Math.sin(t)) }],
-    trivial: true,
-    pathX: (t) => t, pathXTex: '\\theta', plotRange: [-Math.PI, Math.PI],
-  };
-}
-
-export function translationalSpring(): StabilitySystem {
-  return {
-    id: 'translational', name: 'Rod + translational spring', coord: 'θ', coordTex: '\\theta',
-    domain: [-HALF_PI, HALF_PI], loadUnitTex: 'kl', energyUnitTex: 'kl^2',
-    V: (t, L) => 0.5 * Math.sin(t) ** 2 - L * (1 - Math.cos(t)),
-    dV: (t, L) => Math.sin(t) * (Math.cos(t) - L),
-    d2V: (t, L) => Math.cos(2 * t) - L * Math.cos(t),
-    ref: 1, refKind: 'critical', refTex: 'P_{cr} = kl',
-    branches: [{ from: -HALF_PI, to: HALF_PI, load: (t) => Math.cos(t) }],
-    trivial: true,
-    pathX: (t) => t, pathXTex: '\\theta', plotRange: [-HALF_PI, HALF_PI],
-  };
-}
 
 /** Exact limit load of the two-rod arch, in units of kl: 4(1 − cos^{2/3}α₀)^{3/2}. */
 export const archLimitLoad = ({ alpha0, approx }: ArchParams) =>
@@ -87,7 +62,7 @@ export function arch(p: ArchParams): StabilitySystem {
     id: 'arch' as const, name: 'Two-rod arch + spring', coord: 'α' as const, coordTex: '\\alpha',
     domain: [-HALF_PI, HALF_PI] as [number, number], loadUnitTex: 'kl', energyUnitTex: 'kl^2',
     ref: archLimitLoad(p), refKind: 'limit' as const, refTex: 'P_{lim}',
-    trivial: false, pathXTex: '\\delta / l', plotRange: [-span, span] as [number, number],
+    trivial: false, pathXTex: '\\delta / l', plotRange: [-span, span] as [number, number], maxRatio: 1.6, yMin: -1.8,
   };
   if (p.approx)
     return {
@@ -106,10 +81,6 @@ export function arch(p: ArchParams): StabilitySystem {
     branches: [{ from: -HALF_PI, to: HALF_PI, load: (a) => 4 * (Math.cos(a) - c0) * Math.tan(a) }],
     pathX: (a) => s0 - Math.sin(a),
   };
-}
-
-export function makeSystem(id: SystemId, archParams: ArchParams): StabilitySystem {
-  return id === 'rotational' ? rotationalSpring() : id === 'translational' ? translationalSpring() : arch(archParams);
 }
 
 export type Stability = 'stable' | 'unstable' | 'critical';
