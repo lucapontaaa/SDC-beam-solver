@@ -93,7 +93,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 label { color: var(--muted); font-size: 13px; }
 label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--ink); font-size: 14px; }
 
-.segmented { display: inline-flex; padding: 3px; background: var(--grid); border-radius: 8px; gap: 2px; margin-bottom: 14px; }
+.segmented { display: inline-flex; flex-wrap: wrap; padding: 3px; background: var(--grid); border-radius: 8px; gap: 2px; margin-bottom: 14px; }
 .segmented button { border: 0; background: none; border-radius: 6px; padding: 6px 14px; font-weight: 600; color: var(--muted); }
 .segmented button[aria-selected='true'] { background: var(--sheet); color: var(--ink); box-shadow: 0 0 0 1px var(--rule); }
 

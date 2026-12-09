@@ -2,7 +2,7 @@
 // Everything here is dimensionless: the load is λ = P / (load unit) and the energy is V / (energy unit),
 // so the numbers do not depend on the values of k and l.
 
-export type SystemId = 'rod' | 'arch';
+export type SystemId = 'rod' | 'arch' | 'slider';
 
 export interface ArchParams {
   /** initial angle of the rods, in radians */
@@ -18,7 +18,7 @@ export interface StabilitySystem {
   id: SystemId;
   name: string;
   /** symbol of the Lagrangian coordinate */
-  coord: 'θ' | 'α';
+  coord: 'θ' | 'α' | 'φ';
   coordTex: string;
   /** range of the coordinate studied in the lecture */
   domain: [number, number];
@@ -38,6 +38,10 @@ export interface StabilitySystem {
   /** horizontal coordinate of the equilibrium path diagram */
   pathX: (q: number) => number;
   pathXTex: string;
+  /** axis label of the equilibrium path diagram */
+  pathLabel: string;
+  /** name of the load parameter (P or F) */
+  loadName: string;
   /** coordinate range drawn in the diagrams */
   plotRange: [number, number];
   /** slider and diagram range of P / ref, and lowest P / ref drawn */
@@ -62,7 +66,7 @@ export function arch(p: ArchParams): StabilitySystem {
     id: 'arch' as const, name: 'Two-rod arch + spring', coord: 'α' as const, coordTex: '\\alpha',
     domain: [-HALF_PI, HALF_PI] as [number, number], loadUnitTex: 'kl', energyUnitTex: 'kl^2',
     ref: archLimitLoad(p), refKind: 'limit' as const, refTex: 'P_{lim}',
-    trivial: false, pathXTex: '\\delta / l', plotRange: [-span, span] as [number, number], maxRatio: 1.6, yMin: -1.8,
+    trivial: false, pathXTex: '\\delta / l', pathLabel: 'δ / l, downward displacement of B', loadName: 'P', plotRange: [-span, span] as [number, number], maxRatio: 1.6, yMin: -1.8,
   };
   if (p.approx)
     return {
@@ -80,6 +84,45 @@ export function arch(p: ArchParams): StabilitySystem {
     d2V: (a, L) => 4 * Math.sin(a) ** 2 - 4 * (Math.cos(a) - c0) * Math.cos(a) - L * Math.sin(a),
     branches: [{ from: -HALF_PI, to: HALF_PI, load: (a) => 4 * (Math.cos(a) - c0) * Math.tan(a) }],
     pathX: (a) => s0 - Math.sin(a),
+  };
+}
+
+/** Spring from a pin O to a slider on a vertical guide at distance L, vertical load F on the slider.
+ *  φ is the angle of the spring below the horizontal, unloaded at φ₀; λ = F/(KL), V in units of KL². */
+export const sliderLimitLoad = ({ alpha0, approx }: ArchParams) =>
+  approx ? alpha0 ** 3 / (3 * Math.sqrt(3)) : (Math.cos(alpha0) ** (-2 / 3) - 1) ** 1.5;
+export const sliderLimitAngle = archLimitAngle;
+
+export function slider(p: ArchParams): StabilitySystem {
+  const f0 = p.alpha0, c0 = Math.cos(f0), t0 = Math.tan(f0);
+  const span = Math.min(2.4 * f0, 1.4);
+  const sec = (q: number) => 1 / Math.cos(q);
+  const common = {
+    id: 'slider' as const, name: 'Inclined spring on a guide', coord: 'φ' as const, coordTex: '\\varphi',
+    domain: [-HALF_PI, HALF_PI] as [number, number], loadUnitTex: 'KL', energyUnitTex: 'KL^2',
+    ref: sliderLimitLoad(p), refKind: 'limit' as const, refTex: 'F_{lim}',
+    trivial: false, pathXTex: '\\delta / L', pathLabel: 'δ / L, upward displacement of the slider', loadName: 'F',
+    plotRange: [-span, span] as [number, number], maxRatio: 1.6, yMin: -1.8,
+  };
+  if (p.approx)
+    return {
+      ...common,
+      V: (q, L) => 0.125 * (q * q - f0 * f0) ** 2 + L * (q - f0),
+      dV: (q, L) => 0.5 * q * (q * q - f0 * f0) + L,
+      d2V: (q) => 0.5 * (3 * q * q - f0 * f0),
+      branches: [{ from: -HALF_PI, to: HALF_PI, load: (q) => 0.5 * q * (f0 * f0 - q * q) }],
+      pathX: (q) => f0 - q,
+    };
+  return {
+    ...common,
+    V: (q, L) => 0.5 * (sec(q) - 1 / c0) ** 2 + L * (Math.tan(q) - t0),
+    dV: (q, L) => (sec(q) - 1 / c0) * sec(q) * Math.tan(q) + L * sec(q) ** 2,
+    d2V: (q, L) => {
+      const S = sec(q), T = Math.tan(q);
+      return S * S * T * T + (S - 1 / c0) * (S * T * T + S ** 3) + 2 * L * S * S * T;
+    },
+    branches: [{ from: -HALF_PI, to: HALF_PI, load: (q) => Math.sin(q) / c0 - Math.tan(q) }],
+    pathX: (q) => t0 - Math.tan(q),
   };
 }
 

@@ -2,8 +2,9 @@
 // follow the symbolic solution, then explore a load on the diagrams.
 import { useMemo, useState } from 'preact/hooks';
 import { ROD_EXAMPLES, analyzeRod, rodSteps, rowsToItems, type RodItem, type RodRow, type RodRowData } from '../stability/rod';
-import { ARCH_STEPS } from '../stability/steps';
-import { arch, archLimitAngle, equilibria, type ArchParams, type Equilibrium, type StabilitySystem } from '../stability/systems';
+import { ARCH_STEPS, SLIDER_STEPS } from '../stability/steps';
+import { arch, archLimitAngle, equilibria, slider, sliderLimitAngle, type ArchParams, type Equilibrium, type StabilitySystem } from '../stability/systems';
+import type { Step } from '../methods/types';
 import { Stepper } from './Stepper';
 import { Tex } from './Tex';
 
@@ -30,7 +31,7 @@ function Arrow({ x, y, dx, dy, label }: { x: number; y: number; dx: number; dy: 
     <g stroke={UNSTABLE} fill={UNSTABLE}>
       <line x1={tx} y1={ty} x2={x - dx * 4} y2={y - dy * 4} stroke-width="2" />
       <path d={`M${x} ${y} L${x - dx * 10 + px * 5} ${y - dy * 10 + py * 5} L${x - dx * 10 - px * 5} ${y - dy * 10 - py * 5} Z`} stroke="none" />
-      <text x={dx ? tx - dx * 5 : tx + 8} y={dy ? ty - dy * 6 : ty - 8} font-size="13" stroke="none" text-anchor={dx > 0 ? 'end' : 'start'} dominant-baseline="middle">{label}</text>
+      <text x={dx ? tx - dx * 5 : tx - 8} y={dy ? ty + (dy > 0 ? 4 : -4) : ty - 8} font-size="13" stroke="none" text-anchor={dx > 0 || !dx ? 'end' : 'start'} dominant-baseline="middle">{label}</text>
     </g>
   );
 }
@@ -157,7 +158,7 @@ function polylines(pts: { x: number; y: number; ok: boolean }[], inRange: (p: { 
   return out;
 }
 
-const refLabel = (sys: StabilitySystem) => (sys.refKind === 'critical' ? 'P_cr' : sys.refKind === 'limit' ? 'P_lim' : '');
+const refLabel = (sys: StabilitySystem) => (sys.refKind === 'critical' ? `${sys.loadName}_cr` : sys.refKind === 'limit' ? `${sys.loadName}_lim` : '');
 const angleTicks = (a: number, b: number) =>
   ([[-Math.PI, '−π'], [-Math.PI / 2, '−π/2'], [0, '0'], [Math.PI / 2, 'π/2'], [Math.PI, 'π']] as [number, string][]).filter(([v]) => v >= a - 1e-9 && v <= b + 1e-9);
 
@@ -191,7 +192,7 @@ function PathPlot({ sys, ratio, eqs }: { sys: StabilitySystem; ratio: number; eq
     }
     curves.push(...polylines(pts, inRange));
   }
-  const ticksX = sys.id === 'arch' ? [xmin, 0, xmax].map((v) => [v, fmt(v, 2)] as [number, string]) : angleTicks(xmin, xmax);
+  const ticksX = sys.id !== 'rod' ? [xmin, 0, xmax].map((v) => [v, fmt(v, 2)] as [number, string]) : angleTicks(xmin, xmax);
   const ref = refLabel(sys);
   return (
     <figure class="panel plot" data-plot="path">
@@ -204,8 +205,8 @@ function PathPlot({ sys, ratio, eqs }: { sys: StabilitySystem; ratio: number; eq
         {ref && <text x={PX0 - 6} y={Y(1) + 4} font-size="12" fill="var(--muted)" text-anchor="end">{ref}</text>}
         <text x={PX0 - 6} y={Y(0) + 4} font-size="12" fill="var(--muted)" text-anchor="end">0</text>
         {ticksX.map(([v, t], i) => <text key={i} x={X(v)} y={PH - 16} font-size="12" fill="var(--muted)" text-anchor="middle">{t}</text>)}
-        <text x={PX1} y={PH - 2} font-size="12" fill="var(--muted)" text-anchor="end">{sys.id === 'arch' ? 'δ / l, downward displacement of B' : 'θ'}</text>
-        <text x={PX0 + 6} y={PY0 + 4} font-size="12" fill="var(--muted)">{ref ? `P / ${ref}` : 'P, with k = l = 1'}</text>
+        <text x={PX1} y={PH - 2} font-size="12" fill="var(--muted)" text-anchor="end">{sys.pathLabel}</text>
+        <text x={PX0 + 6} y={PY0 + 4} font-size="12" fill="var(--muted)">{ref ? `${sys.loadName} / ${ref}` : 'P, with k = l = 1'}</text>
         {curves.map((c, i) => <path key={i} d={c.d} fill="none" stroke={c.ok ? STABLE : UNSTABLE} stroke-width="2.6" stroke-dasharray={c.ok ? undefined : '7 5'} stroke-linecap="round" />)}
         <line x1={PX0} y1={Y(ratio)} x2={PX1} y2={Y(ratio)} stroke="var(--blue)" stroke-width="1.4" />
         {eqs.filter((e) => e.q >= Math.min(qa, qb) && e.q <= Math.max(qa, qb)).map((e, i) => <Dot key={i} cx={X(sys.pathX(e.q))} cy={Y(ratio)} e={e} />)}
@@ -232,7 +233,7 @@ function EnergyPlot({ sys, lambda, eqs }: { sys: StabilitySystem; lambda: number
         <path d={d} fill="none" stroke="var(--blue)" stroke-width="2.4" />
         {eqs.filter((e) => e.q >= qa && e.q <= qb).map((e, i) => <Dot key={i} cx={X(e.q)} cy={Y(sys.V(e.q, lambda))} e={e} />)}
         <text x={PX0 - 6} y={PY0 + 10} font-size="12" fill="var(--muted)" text-anchor="end">V</text>
-        {(sys.id === 'arch' ? [] : angleTicks(qa, qb)).map(([v, t], i) => <text key={i} x={X(v)} y={PH - 16} font-size="12" fill="var(--muted)" text-anchor="middle">{t}</text>)}
+        {(sys.id !== 'rod' ? [] : angleTicks(qa, qb)).map(([v, t], i) => <text key={i} x={X(v)} y={PH - 16} font-size="12" fill="var(--muted)" text-anchor="middle">{t}</text>)}
         <text x={PX1} y={PH - 2} font-size="12" fill="var(--muted)" text-anchor="end">{sys.coord}</text>
       </svg>
       <p class="note">Minima of V are stable equilibria, maxima unstable.</p>
@@ -240,23 +241,23 @@ function EnergyPlot({ sys, lambda, eqs }: { sys: StabilitySystem; lambda: number
   );
 }
 
-function Explore({ sys, archParams, initialRatio }: { sys: StabilitySystem; archParams?: ArchParams; initialRatio: number }) {
+function Explore({ sys, limitTex, initialRatio }: { sys: StabilitySystem; limitTex?: string; initialRatio: number }) {
   const [ratio, setRatio] = useState(initialRatio);
   const r = Math.min(ratio, sys.maxRatio);
   const lambda = r * sys.ref;
   const eqs = useMemo(() => equilibria(sys, lambda), [sys, lambda]);
   const ref = refLabel(sys);
-  const refTex = sys.refKind === 'critical' ? 'P_{cr}' : 'P_{lim}';
+  const refTex = `${sys.loadName}_{${sys.refKind === 'critical' ? 'cr' : 'lim'}}`;
   return (
     <section class="explore" aria-labelledby="explore-title">
       <h2 id="explore-title">Explore a load</h2>
       <div class="panel">
         <div class="slider">
-          <label for="load-ratio">{ref ? `P / ${ref}` : 'P (k = l = 1)'}</label>
+          <label for="load-ratio">{ref ? `${sys.loadName} / ${ref}` : 'P (k = l = 1)'}</label>
           <input id="load-ratio" type="range" min="0" max={sys.maxRatio} step="0.01" value={r} aria-label="Load ratio" onInput={(e) => setRatio(Number(e.currentTarget.value))} />
-          <output data-testid="load-value"><Tex latex={ref ? `P = ${r.toFixed(2)}\\,${refTex}` : `P = ${r.toFixed(2)}`} /></output>
+          <output data-testid="load-value"><Tex latex={ref ? `${sys.loadName} = ${r.toFixed(2)}\\,${refTex}` : `P = ${r.toFixed(2)}`} /></output>
         </div>
-        {archParams && <p class="note"><Tex latex={`P_{lim} = ${fmt(sys.ref, 4)}\\,kl,\\qquad \\alpha^* = ${fmt(toDeg(archLimitAngle(archParams)), 2)}^\\circ`} /></p>}
+        {limitTex && <p class="note"><Tex latex={limitTex} /></p>}
         <div class="table-scroll">
           <table class="eq-table" aria-label="Equilibria at this load">
             <thead><tr><th scope="col">Equilibrium {sys.coord}</th><th scope="col">In degrees</th><th scope="col">V″ / <Tex latex={sys.energyUnitTex} /></th><th scope="col">Stability</th></tr></thead>
@@ -379,46 +380,99 @@ function RodBuilder() {
   );
 }
 
-// ---------- arch ----------
-function ArchPanel() {
-  const [alpha0Deg, setAlpha0Deg] = useState('30');
+// ---------- preset systems (two-rod arch, inclined spring on a guide) ----------
+function SliderSketch({ phi0 }: { phi0: number }) {
+  const W = 340, H = 230, ox = 44, oy = 70, gx = 270, f = Math.min(Math.max(phi0, 0.12), 0.75);
+  const sy = oy + (gx - ox) * Math.tan(f);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} class="sketch" role="img" aria-label="Sketch of the spring on a vertical guide">
+      <line x1={ox} y1={oy} x2={326} y2={oy} stroke="var(--muted)" stroke-dasharray="4 4" />
+      <text x={322} y={oy - 8} font-size="12" fill="var(--muted)" text-anchor="end">x₁</text>
+      <line x1={gx + 9} y1={24} x2={gx + 9} y2={H - 14} stroke="var(--ink)" stroke-width="2" />
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => <line key={i} x1={gx + 9} y1={40 + i * 26} x2={gx + 16} y2={33 + i * 26} stroke="var(--ink)" />)}
+      <path d={zigzag(ox, oy, gx, sy, 7, 6)} fill="none" stroke="var(--muted)" stroke-width="1.8" />
+      <rect x={gx - 7} y={sy - 10} width="12" height="20" rx="2" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.6" />
+      <circle cx={gx} cy={sy} r="3.5" fill="var(--sheet)" stroke="var(--ink)" stroke-width="1.6" />
+      <path d={`M${ox} ${oy} l-10 17 h20 Z`} fill="var(--sheet)" stroke="var(--ink)" />
+      <line x1={ox - 17} y1={oy + 17} x2={ox + 17} y2={oy + 17} stroke="var(--ink)" stroke-width="2" />
+      <circle cx={ox} cy={oy} r="4.5" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2" />
+      <path d={`M${ox + 60} ${oy} A60 60 0 0 1 ${ox + 60 * Math.cos(f)} ${oy + 60 * Math.sin(f)}`} fill="none" stroke="var(--blue)" />
+      <text x={ox + 66} y={oy + 16} font-size="13" fill="var(--blue)">φ₀</text>
+      <text x={(ox + gx) / 2 + 4} y={(oy + sy) / 2 + 22} font-size="13" fill="var(--muted)">K</text>
+      <text x={ox - 22} y={oy + 5} font-size="13" fill="var(--muted)">O</text>
+      <line x1={ox} y1={H - 22} x2={gx} y2={H - 22} stroke="var(--blue)" />
+      <path d={`M${ox} ${H - 22} l7 -4 v8 Z M${gx} ${H - 22} l-7 -4 v8 Z`} fill="var(--blue)" />
+      <text x={(ox + gx) / 2} y={H - 28} font-size="13" fill="var(--blue)" text-anchor="middle">L</text>
+      <Arrow x={gx} y={sy + 12} dx={0} dy={-1} label="F" />
+    </svg>
+  );
+}
+
+interface Preset {
+  intro: preact.ComponentChildren;
+  angleName: string;
+  defaultDeg: string;
+  steps: Step[];
+  make: (p: ArchParams) => StabilitySystem;
+  sketch: (angle: number) => preact.ComponentChildren;
+  limitTex: (sys: StabilitySystem, p: ArchParams) => string;
+}
+
+const PRESETS: Record<'arch' | 'slider', Preset> = {
+  arch: {
+    intro: <p>Rigid rods <i>OB</i> and <i>AB</i> of length <i>l</i>, pin at <i>O</i>, roller at <i>A</i>. The spring <i>k</i> between <i>O</i> and <i>A</i> is unloaded at the initial angle α₀. Load <i>P</i> at <i>B</i>. Lecture 14, exercise 2.</p>,
+    angleName: 'α₀', defaultDeg: '30', steps: ARCH_STEPS, make: arch,
+    sketch: (a) => <ArchSketch alpha0={a} />,
+    limitTex: (sys, p) => `P_{lim} = ${fmt(sys.ref, 4)}\\,kl,\\qquad \\alpha^* = ${fmt(toDeg(archLimitAngle(p)), 2)}^\\circ`,
+  },
+  slider: {
+    intro: <p>A spring <i>K</i> goes from the pin <i>O</i> (free rotation) to a slider on a vertical guide at distance <i>L</i>. It is unloaded at the angle φ₀ below the horizontal. A vertical load <i>F</i> pushes the slider.</p>,
+    angleName: 'φ₀', defaultDeg: '20', steps: SLIDER_STEPS, make: slider,
+    sketch: (a) => <SliderSketch phi0={a} />,
+    limitTex: (sys, p) => `F_{lim} = ${fmt(sys.ref, 4)}\\,KL,\\qquad \\varphi^* = ${fmt(toDeg(sliderLimitAngle(p)), 2)}^\\circ`,
+  },
+};
+
+function PresetPanel({ preset }: { preset: Preset }) {
+  const [angleDeg, setAngleDeg] = useState(preset.defaultDeg);
   const [approx, setApprox] = useState(false);
-  const a0 = Number(alpha0Deg.replace(',', '.'));
+  const a0 = Number(angleDeg.replace(',', '.'));
   const a0ok = Number.isFinite(a0) && a0 >= 1 && a0 <= 80;
-  const params: ArchParams = { alpha0: ((a0ok ? a0 : 30) * Math.PI) / 180, approx };
-  const sys = useMemo(() => arch(params), [params.alpha0, approx]);
+  const params: ArchParams = { alpha0: ((a0ok ? a0 : Number(preset.defaultDeg)) * Math.PI) / 180, approx };
+  const sys = useMemo(() => preset.make(params), [preset, params.alpha0, approx]);
   return (
     <>
       <div class="builder">
-        <div class="panel paper-panel"><ArchSketch alpha0={params.alpha0} /></div>
+        <div class="panel paper-panel">{preset.sketch(params.alpha0)}</div>
         <div class="panel">
-          <p>Rigid rods <i>OB</i> and <i>AB</i> of length <i>l</i>, pin at <i>O</i>, roller at <i>A</i>. The spring <i>k</i> between <i>O</i> and <i>A</i> is unloaded at the initial angle α₀. Load <i>P</i> at <i>B</i>. Lecture 14, exercise 2.</p>
+          {preset.intro}
           <div class="fields">
-            <label>Initial angle α₀ in degrees <input class="short" aria-label="Initial angle in degrees" value={alpha0Deg} onInput={(e) => setAlpha0Deg(e.currentTarget.value)} /></label>
-            <label class="check"><input type="checkbox" checked={approx} onChange={(e) => setApprox(e.currentTarget.checked)} /> Approximate energy for small α₀</label>
+            <label>Initial angle {preset.angleName} in degrees <input class="short" aria-label="Initial angle in degrees" value={angleDeg} onInput={(e) => setAngleDeg(e.currentTarget.value)} /></label>
+            <label class="check"><input type="checkbox" checked={approx} onChange={(e) => setApprox(e.currentTarget.checked)} /> Approximate energy for small {preset.angleName}</label>
           </div>
-          {!a0ok && <p class="msg err">Enter α₀ between 1 and 80 degrees. The diagrams use 30° meanwhile.</p>}
-          <p class="note">The solution stays symbolic in k, l, P, α₀. The value of α₀ only sets the diagrams.</p>
+          {!a0ok && <p class="msg err">Enter {preset.angleName} between 1 and 80 degrees. The diagrams use {preset.defaultDeg}° meanwhile.</p>}
+          <p class="note">The solution stays symbolic; the value of {preset.angleName} only sets the diagrams.</p>
         </div>
       </div>
       <section aria-labelledby="solution-title">
         <h2 id="solution-title">Solution</h2>
-        <Stepper steps={ARCH_STEPS} />
+        <Stepper steps={preset.steps} />
       </section>
-      <Explore key={`${params.alpha0}-${approx}`} sys={sys} archParams={params} initialRatio={0.5} />
+      <Explore key={`${params.alpha0}-${approx}`} sys={sys} limitTex={preset.limitTex(sys, params)} initialRatio={0.5} />
     </>
   );
 }
 
 export function StabilityPage() {
-  const [mode, setMode] = useState<'rod' | 'arch'>('rod');
+  const [mode, setMode] = useState<'rod' | 'arch' | 'slider'>('rod');
   return (
     <>
       <div class="segmented" role="tablist" aria-label="System">
         <button role="tab" aria-selected={mode === 'rod'} onClick={() => setMode('rod')}>Build a rod</button>
         <button role="tab" aria-selected={mode === 'arch'} onClick={() => setMode('arch')}>Two-rod arch</button>
+        <button role="tab" aria-selected={mode === 'slider'} onClick={() => setMode('slider')}>Spring on a guide</button>
       </div>
-      {mode === 'rod' ? <RodBuilder /> : <ArchPanel />}
+      {mode === 'rod' ? <RodBuilder /> : <PresetPanel key={mode} preset={PRESETS[mode]} />}
     </>
   );
 }
