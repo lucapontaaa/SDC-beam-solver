@@ -122,11 +122,14 @@ _Avoid_: Procedure, walkthrough
 ## Stability
 
 **Stability system**:
-A one-degree-of-freedom rigid system with springs under dead loads, studied with the principle of minimum potential energy (Lecture 14): a rod built by the user, the two-rod arch + spring, or the inclined spring on a vertical guide (spring from a pin to a slider, load F on the slider).
+A one-degree-of-freedom rigid system with springs under dead loads, studied with the principle of minimum potential energy (Lecture 14): a rod built by the user, two rods with a hinge built by the user, the two-rod arch + spring, or the inclined spring on a vertical guide (spring from a pin to a slider, load F on the slider).
 
 **Rod builder**:
 A rigid rod of length l pinned at its base, to which the user adds rotational springs (base), horizontal or vertical springs and forces at heights a·l, and couples; stiffnesses are written in k, loads in P (couples in Pl). Springs keep their direction, loads are dead loads.
 _Avoid_: Mechanism, buckling problem
+
+**Two-rod builder**:
+Two rigid rods AB and BC of length l, pin at A, hinge at B, roller at C on the x₁ axis (Lectures 14 and 23); the user adds a spring A–C, rotational springs at A or B, forces at B and horizontal forces at C. Coordinate φ = α_AB = −α_BC; the springs are unloaded at a symbolic rest angle (φ₀) or at 0. Stiffnesses in k, loads in F or P.
 
 **Total potential energy (V)**:
 V = V_el − W_ext as a function of the Lagrangian coordinate (θ or α); equilibria are its stationary points, stable where V″ > 0.

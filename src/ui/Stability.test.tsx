@@ -96,4 +96,20 @@ describe('Stability section', () => {
     fireEvent.input(screen.getByLabelText('Symbol of the initial angle'), { target: { value: '20' } });
     expect(screen.getByText(/is not a symbol/)).toBeTruthy();
   });
+
+  it('builds the Lecture 23 exercises with two rods', () => {
+    openStability();
+    fireEvent.click(screen.getByRole('tab', { name: 'Build two rods' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lecture 23, ex. 5' }));
+    expect(screen.getByText('Critical load found. The solution is below.')).toBeTruthy();
+    expect(rows()).toEqual(['stable']); // P = 0.5 P_cr
+    fireEvent.input(screen.getByLabelText('Load ratio'), { target: { value: '2' } });
+    expect(rows()).toEqual(['stable', 'unstable', 'stable']);
+    allSteps();
+    expect(screen.getByText('Critical load at φ = 0')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Lecture 23, ex. 4' }));
+    expect(screen.getByText('The solution is below.')).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('Rest angle of the springs'), { target: { value: '7' } });
+    expect(screen.getByText(/is not a symbol/)).toBeTruthy();
+  });
 });
