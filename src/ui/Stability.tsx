@@ -6,6 +6,10 @@ import { ARCH_STEPS, SLIDER_STEPS } from '../stability/steps';
 import { arch, archLimitAngle, equilibria, slider, sliderLimitAngle, type ArchParams, type Equilibrium, type StabilitySystem } from '../stability/systems';
 import type { Step } from '../methods/types';
 import { parseAngleSymbol, renameAngle, type AngleSymbol } from '../stability/angleSymbol';
+import {
+  SAMPLE_PHI0, TWO_ROD_EXAMPLES, analyzeTwoRod, rowsToItems as rowsToTwoRod, twoRodSteps,
+  type Domain, type TwoRodItem, type TwoRodRow, type TwoRodRowData,
+} from '../stability/twoRod';
 import { Stepper } from './Stepper';
 import { Tex } from './Tex';
 
@@ -201,14 +205,18 @@ function PathPlot({ sys, ratio, eqs, marks }: { sys: StabilitySystem; ratio: num
     curves.push(...polylines(pts, inRange));
   }
   if (sys.trivial) {
-    const pts = [];
-    for (let i = 0; i <= 400; i++) {
-      const r = ymin + ((ymax - ymin) * i) / 400;
-      pts.push({ x: X(sys.pathX(0)), y: Y(r), ok: sys.d2V(0, r * sys.ref) > 0 });
+    for (const q0 of sys.trivialAt ?? [0]) {
+      const pts = [];
+      for (let i = 0; i <= 400; i++) {
+        const r = ymin + ((ymax - ymin) * i) / 400;
+        pts.push({ x: X(sys.pathX(q0)), y: Y(r), ok: sys.d2V(q0, r * sys.ref) > 0 });
+      }
+      curves.push(...polylines(pts, inRange));
     }
-    curves.push(...polylines(pts, inRange));
   }
-  const ticksX: [number, string][] = marks
+  const ticksX: [number, string][] = marks && sys.pathXTex === sys.coordTex
+    ? marks.filter((m) => m.q >= Math.min(qa, qb) && m.q <= Math.max(qa, qb)).map((m) => [m.q, m.plain])
+    : marks
     ? marks.filter((m) => !m.plain.includes('*') && !m.plain.includes('π')).filter((m) => m.q >= Math.min(qa, qb) && m.q <= Math.max(qa, qb)).map((m) => [sys.pathX(m.q), `${sys.coord} = ${m.plain}`])
     : angleTicks(xmin, xmax);
   const ref = refLabel(sys);
@@ -224,7 +232,7 @@ function PathPlot({ sys, ratio, eqs, marks }: { sys: StabilitySystem; ratio: num
         <text x={PX0 - 6} y={Y(0) + 4} font-size="12" fill="var(--muted)" text-anchor="end">0</text>
         {ticksX.map(([v, t], i) => <text key={i} x={X(v)} y={PH - 16} font-size="12" fill="var(--muted)" text-anchor="middle">{t}</text>)}
         <text x={PX1} y={PH - 2} font-size="12" fill="var(--muted)" text-anchor="end">{sys.pathLabel}</text>
-        <text x={PX0 + 6} y={PY0 + 4} font-size="12" fill="var(--muted)">{ref ? `${sys.loadName} / ${ref}` : 'P, with k = l = 1'}</text>
+        <text x={PX0 + 6} y={PY0 + 4} font-size="12" fill="var(--muted)">{ref ? `${sys.loadName} / ${ref}` : `${sys.loadName} / ${plain(sys.loadUnitTex)}`}</text>
         {curves.map((c, i) => <path key={i} d={c.d} fill="none" stroke={c.ok ? STABLE : UNSTABLE} stroke-width="2.6" stroke-dasharray={c.ok ? undefined : '7 5'} stroke-linecap="round" />)}
         <line x1={PX0} y1={Y(ratio)} x2={PX1} y2={Y(ratio)} stroke="var(--blue)" stroke-width="1.4" />
         {eqs.filter((e) => e.q >= Math.min(qa, qb) && e.q <= Math.max(qa, qb)).map((e, i) => <Dot key={i} cx={X(sys.pathX(e.q))} cy={Y(ratio)} e={e} />)}
@@ -271,9 +279,9 @@ function Explore({ sys, limitTex, initialRatio, marks }: { sys: StabilitySystem;
       <h2 id="explore-title">Explore a load</h2>
       <div class="panel">
         <div class="slider">
-          <label for="load-ratio">{ref ? `${sys.loadName} / ${ref}` : 'P (k = l = 1)'}</label>
+          <label for="load-ratio">{ref ? `${sys.loadName} / ${ref}` : `${sys.loadName} / ${plain(sys.loadUnitTex)}`}</label>
           <input id="load-ratio" type="range" min="0" max={sys.maxRatio} step="0.01" value={r} aria-label="Load ratio" onInput={(e) => setRatio(Number(e.currentTarget.value))} />
-          <output data-testid="load-value"><Tex latex={ref ? `${sys.loadName} = ${r.toFixed(2)}\\,${refTex}` : `P = ${r.toFixed(2)}`} /></output>
+          <output data-testid="load-value"><Tex latex={ref ? `${sys.loadName} = ${r.toFixed(2)}\\,${refTex}` : `${sys.loadName} = ${r.toFixed(2)}\\,${sys.loadUnitTex.replace('k/l', '\\frac{k}{l}')}`} /></output>
         </div>
         {limitTex && <p class="note limit"><Tex fit latex={limitTex} /></p>}
         <div class="table-scroll">
@@ -503,16 +511,172 @@ function PresetPanel({ preset }: { preset: Preset }) {
   );
 }
 
+// ---------- two rods with a hinge (Lecture 23) ----------
+const TWO_ROW_LABEL: Record<TwoRodRow['kind'], string> = {
+  axial: 'Spring A–C', rotB: 'Rotational spring at B', rotA: 'Rotational spring at A', forceB: 'Force at B', forceC: 'Force at C',
+};
+const twoWithIds = (rows: TwoRodRowData[]): TwoRodRow[] => rows.map((r, i) => ({ ...r, id: i + 1 }) as TwoRodRow);
+
+function TwoRodSketch({ items, phi0, restLabel, load }: { items: TwoRodItem[]; phi0: number; restLabel: string | null; load: string }) {
+  const W = 360, H = 220, ax = 50, ay = 150, l = 120;
+  const bx = ax + l * Math.cos(phi0), by = ay - l * Math.sin(phi0), cx = ax + 2 * l * Math.cos(phi0);
+  const has = (k: TwoRodItem['kind']) => items.find((i) => i.kind === k);
+  const fB = items.filter((i) => i.kind === 'forceB') as Extract<TwoRodItem, { kind: 'forceB' }>[];
+  const fC = items.filter((i) => i.kind === 'forceC') as Extract<TwoRodItem, { kind: 'forceC' }>[];
+  const dirv = { down: [0, 1], up: [0, -1], right: [1, 0], left: [-1, 0] } as const;
+  const lbl = (q: { Q: { toLatex: () => string } }) => plain(q.Q.toLatex()) || load;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} class="sketch" role="img" aria-label="Sketch of the two rods">
+      <line x1={20} y1={ay} x2={W - 14} y2={ay} stroke="var(--muted)" stroke-dasharray="4 4" />
+      <text x={W - 16} y={ay - 8} font-size="12" fill="var(--muted)" text-anchor="end">x₁</text>
+      {has('axial') && <path d={zigzag(ax, ay + 1, cx, ay + 1, 8, 6)} fill="none" stroke="var(--muted)" stroke-width="1.8" />}
+      <line x1={ax} y1={ay} x2={bx} y2={by} stroke="var(--ink)" stroke-width="3" />
+      <line x1={bx} y1={by} x2={cx} y2={ay} stroke="var(--ink)" stroke-width="3" />
+      {has('rotB') && <path d={`M${bx - 11} ${by + 4} a11 11 0 1 1 22 0`} fill="none" stroke="var(--muted)" stroke-width="1.8" />}
+      {has('rotA') && <path d={`M${ax - 15} ${ay - 3} a15 15 0 0 1 15 -15`} fill="none" stroke="var(--muted)" stroke-width="1.8" />}
+      <path d={`M${ax} ${ay} l-10 17 h20 Z`} fill="var(--sheet)" stroke="var(--ink)" />
+      <line x1={ax - 17} y1={ay + 17} x2={ax + 17} y2={ay + 17} stroke="var(--ink)" stroke-width="2" />
+      <circle cx={ax} cy={ay} r="4.5" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2" />
+      <path d={`M${cx} ${ay} l-10 13 h20 Z`} fill="var(--sheet)" stroke="var(--ink)" />
+      <circle cx={cx - 5} cy={ay + 17} r="3" fill="none" stroke="var(--ink)" /><circle cx={cx + 5} cy={ay + 17} r="3" fill="none" stroke="var(--ink)" />
+      <line x1={cx - 17} y1={ay + 22} x2={cx + 17} y2={ay + 22} stroke="var(--ink)" stroke-width="2" />
+      <circle cx={cx} cy={ay} r="4.5" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2" />
+      <circle cx={bx} cy={by} r="4.5" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2" />
+      <text x={ax - 14} y={ay - 10} font-size="13" fill="var(--muted)">A</text>
+      <text x={bx + 8} y={by - 8} font-size="13" fill="var(--muted)">B</text>
+      <text x={cx + 10} y={ay - 10} font-size="13" fill="var(--muted)">C</text>
+      {restLabel && <>
+        <path d={`M${ax + 46} ${ay} A46 46 0 0 0 ${ax + 46 * Math.cos(phi0)} ${ay - 46 * Math.sin(phi0)}`} fill="none" stroke="var(--blue)" />
+        <text x={ax + 52} y={ay - 8} font-size="13" fill="var(--blue)">{restLabel}</text>
+      </>}
+      {fB.map((f, i) => { const [dx, dy] = dirv[f.dir]; return <Arrow key={`b${i}`} x={bx - dx * 6} y={by - dy * 6} dx={dx} dy={dy} label={lbl(f)} />; })}
+      {fC.map((f, i) => { const [dx] = dirv[f.dir]; return <Arrow key={`c${i}`} x={cx + (dx > 0 ? 48 : 8)} y={ay - 22} dx={dx} dy={0} label={lbl(f)} />; })}
+    </svg>
+  );
+}
+
+function TwoRodBuilder() {
+  const first = TWO_ROD_EXAMPLES[1];
+  const [rows, setRows] = useState<TwoRodRow[]>(() => twoWithIds(first.rows));
+  const [restSrc, setRestSrc] = useState(first.rest);
+  const [domain, setDomain] = useState<Domain>(first.domain);
+  const parsed = useMemo(() => rowsToTwoRod(rows), [rows]);
+  const restZero = restSrc.trim() === '0';
+  const rest = restZero ? null : parseAngleSymbol(restSrc, 'phi');
+  const restOk = restZero || !!rest;
+  const ok = parsed.errors.length === 0 && restOk;
+  const analysis = useMemo(() => (ok ? analyzeTwoRod(parsed.items, parsed.load, rest, domain) : null), [parsed, ok, rest?.tex, domain]);
+  const steps = useMemo(() => (analysis ? twoRodSteps(parsed.items, analysis, parsed.load, rest, domain) : []), [analysis]);
+  const key = JSON.stringify([rows.map(({ id: _id, ...r }) => r), rest?.tex ?? '0', domain]);
+  const phiS = rest ? SAMPLE_PHI0 : 0;
+
+  const update = (id: number, patch: Partial<TwoRodRow>) => setRows((rs) => rs.map((r) => (r.id === id ? ({ ...r, ...patch } as TwoRodRow) : r)));
+  const remove = (id: number) => setRows((rs) => rs.filter((r) => r.id !== id));
+  const add = (kind: TwoRodRow['kind']) => setRows((rs) => {
+    const id = Math.max(0, ...rs.map((r) => r.id)) + 1;
+    const load = rs.find((r) => r.kind === 'forceB' || r.kind === 'forceC')?.value.match(/[FP]/)?.[0] ?? 'F';
+    const row: TwoRodRow = kind === 'forceB' ? { id, kind, value: load, dir: 'down' }
+      : kind === 'forceC' ? { id, kind, value: load, dir: 'left' }
+        : { id, kind, value: 'k' };
+    return [...rs, row];
+  });
+  const load = parsed.load;
+  const rowErrors = parsed.errors.filter((e) => e.rowId == null);
+  let status: { ok: boolean; text: string };
+  if (!restOk) status = { ok: false, text: `"${restSrc}" is not a symbol: type 0 or a letter or Greek name, e.g. φ₀, a, beta.` };
+  else if (parsed.errors.some((e) => e.rowId != null)) status = { ok: false, text: 'Fix the highlighted rows.' };
+  else if (rowErrors.length) status = { ok: false, text: rowErrors[0].message };
+  else if (analysis!.trivial.some((t) => t.crTex)) status = { ok: true, text: 'Critical load found. The solution is below.' };
+  else status = { ok: true, text: 'The solution is below.' };
+
+  const marks: Mark[] = [
+    { q: -Math.PI, tex: '-\\pi', plain: '−π' }, { q: -Math.PI / 2, tex: '-\\tfrac{\\pi}{2}', plain: '−π/2' },
+    ...(rest ? [{ q: -phiS, tex: `-${rest.tex}`, plain: `−${rest.plain}` }] : []),
+    { q: 0, tex: '0', plain: '0' },
+    ...(rest ? [{ q: phiS, tex: rest.tex, plain: rest.plain }] : []),
+    { q: Math.PI / 2, tex: '\\tfrac{\\pi}{2}', plain: 'π/2' }, { q: Math.PI, tex: '\\pi', plain: 'π' },
+  ].filter((m) => domain === 'full' || Math.abs(m.q) <= Math.PI / 2 + 1e-9);
+
+  return (
+    <>
+      <div class="builder">
+        <div class="panel paper-panel">
+          {parsed.errors.every((e) => e.rowId == null) ? <TwoRodSketch items={parsed.items} phi0={phiS || 0.32} restLabel={rest ? rest.plain : null} load={load} /> : <p class="note">Fix the highlighted rows to see the sketch.</p>}
+        </div>
+        <div class="panel">
+          <p>Rigid rods <i>AB</i> and <i>BC</i> of length <i>l</i>: pin at <i>A</i>, hinge at <i>B</i>, roller at <i>C</i> on the x₁ axis. Choose springs and loads.</p>
+          <div class="examples">
+            <span class="note">Start from</span>
+            {TWO_ROD_EXAMPLES.map((ex) => <button key={ex.name} class="ghost" onClick={() => { setRows(twoWithIds(ex.rows)); setRestSrc(ex.rest); setDomain(ex.domain); }}>{ex.name}</button>)}
+          </div>
+          <div class="fields">
+            <label>Springs unloaded at φ = <input class="short" aria-label="Rest angle of the springs" value={restSrc} onInput={(e) => setRestSrc(e.currentTarget.value)} /></label>
+            <label>Range of φ <select aria-label="Range of φ" value={domain} onChange={(e) => setDomain(e.currentTarget.value as Domain)}>
+              <option value="full">(−π, π]</option><option value="half">(−π/2, π/2)</option>
+            </select></label>
+          </div>
+          <div class="table-scroll">
+            <table class="elements stack-table">
+              <thead><tr><th scope="col">Element</th><th scope="col">Value</th><th scope="col">Direction</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
+              {rows.map((r) => {
+                const errs = parsed.errors.filter((e) => e.rowId === r.id);
+                return (
+                  <tbody key={r.id} class={errs.length ? 'bad' : ''}>
+                    <tr>
+                      <td data-label="">{TWO_ROW_LABEL[r.kind]}</td>
+                      <td data-label="Value"><input class="short" aria-label={`Value of row ${r.id}`} value={r.value} onInput={(e) => update(r.id, { value: e.currentTarget.value })} /></td>
+                      <td data-label="Direction">
+                        {r.kind === 'forceB' && (
+                          <select aria-label={`Direction of row ${r.id}`} value={r.dir} onChange={(e) => update(r.id, { dir: e.currentTarget.value as 'down' })}>
+                            <option value="down">↓ down</option><option value="up">↑ up</option><option value="right">→ right</option><option value="left">← left</option>
+                          </select>
+                        )}
+                        {r.kind === 'forceC' && (
+                          <select aria-label={`Direction of row ${r.id}`} value={r.dir} onChange={(e) => update(r.id, { dir: e.currentTarget.value as 'left' })}>
+                            <option value="left">← left</option><option value="right">→ right</option>
+                          </select>
+                        )}
+                        {r.kind !== 'forceB' && r.kind !== 'forceC' && <span class="note">—</span>}
+                      </td>
+                      <td data-label=""><button class="icon" aria-label={`Remove row ${r.id}`} onClick={() => remove(r.id)}>✕</button></td>
+                    </tr>
+                    {errs.length > 0 && <tr class="err-row"><td colSpan={4}>{errs.map((e, i) => <p key={i} class="msg err">{e.message}</p>)}</td></tr>}
+                  </tbody>
+                );
+              })}
+            </table>
+          </div>
+          <div class="add">
+            {(Object.keys(TWO_ROW_LABEL) as TwoRodRow['kind'][]).map((k) => <button key={k} class="ghost" onClick={() => add(k)}>+ {TWO_ROW_LABEL[k]}</button>)}
+          </div>
+          <p class="note">Stiffnesses in k: <code>k</code>, <code>2k</code>. Loads in F or P: <code>F</code>, <code>2F</code>, <code>P/2</code>. The rest angle is a symbol (<code>φ₀</code>, <code>a</code>) or <code>0</code> for aligned rods.</p>
+          <p role="status" class={`msg ${status.ok ? 'ok' : 'err'}`}>{status.text}</p>
+        </div>
+      </div>
+      {analysis && (
+        <>
+          <section aria-labelledby="solution-title">
+            <h2 id="solution-title">Solution</h2>
+            <Stepper key={key} steps={steps} />
+          </section>
+          <Explore key={key} sys={analysis.system} initialRatio={analysis.system.refKind === 'critical' ? 0.5 : 1} marks={marks} />
+        </>
+      )}
+    </>
+  );
+}
+
+type Mode = 'rod' | 'tworod' | 'arch' | 'slider';
+const MODES: [Mode, string][] = [['rod', 'Build a rod'], ['tworod', 'Build two rods'], ['arch', 'Two-rod arch'], ['slider', 'Spring on a guide']];
+
 export function StabilityPage() {
-  const [mode, setMode] = useState<'rod' | 'arch' | 'slider'>('rod');
+  const [mode, setMode] = useState<Mode>('rod');
   return (
     <>
       <div class="segmented" role="tablist" aria-label="System">
-        <button role="tab" aria-selected={mode === 'rod'} onClick={() => setMode('rod')}>Build a rod</button>
-        <button role="tab" aria-selected={mode === 'arch'} onClick={() => setMode('arch')}>Two-rod arch</button>
-        <button role="tab" aria-selected={mode === 'slider'} onClick={() => setMode('slider')}>Spring on a guide</button>
+        {MODES.map(([m, label]) => <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)}>{label}</button>)}
       </div>
-      {mode === 'rod' ? <RodBuilder /> : <PresetPanel key={mode} preset={PRESETS[mode]} />}
+      {mode === 'rod' ? <RodBuilder /> : mode === 'tworod' ? <TwoRodBuilder /> : <PresetPanel key={mode} preset={PRESETS[mode]} />}
     </>
   );
 }

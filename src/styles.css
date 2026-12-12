@@ -157,7 +157,7 @@ figcaption { font-family: var(--font-head); font-weight: 600; font-size: 17px; m
 @media (max-width: 560px) {
   .steps .eq, .stepper .eq, .steps p, .stepper p, .result, .details { margin-left: 0; }
   h1 { font-size: 26px; }
-  .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+  .segmented { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .segmented button { padding: 8px 6px; line-height: 1.2; text-align: center; min-height: 44px; }
   .katex { font-size: 1em; }
   .eq-table th, .eq-table td { padding-left: 6px; padding-right: 6px; }

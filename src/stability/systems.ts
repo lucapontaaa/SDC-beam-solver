@@ -2,7 +2,7 @@
 // Everything here is dimensionless: the load is λ = P / (load unit) and the energy is V / (energy unit),
 // so the numbers do not depend on the values of k and l.
 
-export type SystemId = 'rod' | 'arch' | 'slider';
+export type SystemId = 'rod' | 'arch' | 'slider' | 'tworod';
 
 export interface ArchParams {
   /** initial angle of the rods, in radians */
@@ -35,6 +35,10 @@ export interface StabilitySystem {
   /** non-trivial branches; `trivial` adds the straight configuration q = 0, in equilibrium for every load */
   branches: Branch[];
   trivial: boolean;
+  /** where the configurations in equilibrium for every load sit (default: q = 0) */
+  trivialAt?: number[];
+  /** domain ends that are equilibria too (φ = π when the range is (−π, π]) */
+  fixedRoots?: number[];
   /** horizontal coordinate of the equilibrium path diagram */
   pathX: (q: number) => number;
   pathXTex: string;
@@ -159,6 +163,8 @@ export function equilibria(sys: StabilitySystem, lambda: number, samples = 4000)
     }
     prev = x; fp = fx;
   }
+  for (const q of sys.fixedRoots ?? [])
+    if (Math.abs(f(q)) < 1e-9 && !roots.some((r) => Math.abs(r - q) < 1e-6)) roots.push(q);
   return roots.map((q) => {
     const d2V = sys.d2V(q, lambda);
     return { q, d2V, stability: classify(d2V) };

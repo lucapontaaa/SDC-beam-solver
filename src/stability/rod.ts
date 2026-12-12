@@ -372,7 +372,7 @@ export function rodSteps(items: RodItem[], a: RodAnalysis): Step[] {
   }
   if (a.path.kind !== 'none') {
     stBlocks.push(txt('On the other equilibria put $P = P_{eq}(\\theta)$ in $V\'\'$:'));
-    stBlocks.push(eq(`V''(\\theta_{eq}) = \\left.\\Big(${trigTex(a.d2V)}\\Big)\\right|_{P = P_{eq}(\\theta_{eq})}`));
+    stBlocks.push(eq(`V''(\\theta_{eq}) = \\left. V''(\\theta)\\right|_{\\theta = \\theta_{eq},\\ P = P_{eq}(\\theta_{eq})}`));
     if (a.branchStability === 'stable' || a.branchStability === 'unstable') {
       stBlocks.push(txt(`Its sign is the same along the whole branch with $P_{eq} > 0$ (checked numerically over $\\theta$): the non-trivial equilibria are always ${a.branchStability}.`));
       stResult += `; \\quad \\pm\\theta_{eq} \\neq 0 \\text{ always ${a.branchStability}}`;
